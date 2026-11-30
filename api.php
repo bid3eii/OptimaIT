@@ -409,6 +409,9 @@ switch ($action) {
                         if ($s['status'] !== 'online' && !empty($s['rustdesk_id'])) {
                             $s['status'] = 'online';
                             $hasChanges = true;
+                        } else if ($s['status'] === 'online' && empty($s['rustdesk_id'])) {
+                            $s['status'] = 'waiting';
+                            $hasChanges = true;
                         }
                     }
                 }
@@ -550,11 +553,23 @@ switch ($action) {
 
     case 'heartbeat':
         $sessionId = trim($_REQUEST['session_id'] ?? '');
+        $rustId = trim($_REQUEST['rustdesk_id'] ?? ($_REQUEST['id'] ?? ''));
         $sessions = getSessions();
         if (isset($sessions[$sessionId])) {
             $sessions[$sessionId]['last_seen'] = time();
             $sessions[$sessionId]['last_heartbeat'] = time();
-            $sessions[$sessionId]['status'] = 'online';
+
+            // Si el cliente envía o actualiza su ID de RustDesk
+            if (!empty($rustId) && preg_match('/^[0-9]+$/', $rustId)) {
+                $sessions[$sessionId]['rustdesk_id'] = $rustId;
+            }
+
+            // Solo marcar 'online' si tiene un ID de RustDesk asignado; si no, dejar en 'waiting'
+            if (!empty($sessions[$sessionId]['rustdesk_id'])) {
+                $sessions[$sessionId]['status'] = 'online';
+            } else {
+                $sessions[$sessionId]['status'] = 'waiting';
+            }
 
             $detectedIp = getClientPublicIp();
             if (!empty($detectedIp) && !isPrivateNetworkIp($detectedIp)) {

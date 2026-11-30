@@ -10,6 +10,7 @@ using System.Text;
 using System.Threading;
 using System.Windows.Forms;
 using Microsoft.Win32;
+using System.Text.RegularExpressions;
 
 namespace OptimaIT
 {
@@ -357,6 +358,70 @@ namespace OptimaIT
         private Label lblId;
         private Label lblBadgeType;
         private Button btnDisconnect;
+
+        public static string GetInstalledRustDeskId()
+        {
+            string[] directExes = new string[] {
+                @"C:\Program Files\RustDesk\rustdesk.exe",
+                Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), @"rustdesk\rustdesk.exe")
+            };
+            foreach (string dExe in directExes)
+            {
+                if (File.Exists(dExe))
+                {
+                    try
+                    {
+                        ProcessStartInfo psiD = new ProcessStartInfo();
+                        psiD.FileName = dExe;
+                        psiD.WorkingDirectory = Path.GetDirectoryName(dExe);
+                        psiD.Arguments = "--get-id";
+                        psiD.UseShellExecute = false;
+                        psiD.RedirectStandardOutput = true;
+                        psiD.CreateNoWindow = true;
+                        using (Process pD = Process.Start(psiD))
+                        {
+                            string outD = pD.StandardOutput.ReadToEnd();
+                            pD.WaitForExit(5000);
+                            string[] dLines = outD.Split(new char[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries);
+                            for (int j = dLines.Length - 1; j >= 0; j--)
+                            {
+                                string l = dLines[j].Trim();
+                                long dVal;
+                                if (long.TryParse(l, out dVal) && l.Length >= 6)
+                                {
+                                    return l;
+                                }
+                            }
+                        }
+                    }
+                    catch { }
+                }
+            }
+
+            // Fallback: Read from TOML configuration files
+            string[] tomlFiles = new string[] {
+                Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), @"RustDesk\config\RustDesk_local.toml"),
+                Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), @"RustDesk\config\RustDesk_local.toml"),
+                @"C:\Windows\ServiceProfiles\LocalService\AppData\Roaming\RustDesk\config\RustDesk_local.toml"
+            };
+            foreach (string tf in tomlFiles)
+            {
+                if (File.Exists(tf))
+                {
+                    try
+                    {
+                        string content = File.ReadAllText(tf);
+                        Match m = Regex.Match(content, @"(?:remote_id|id)\s*=\s*['""]([0-9]{6,12})['""]");
+                        if (m.Success)
+                        {
+                            return m.Groups[1].Value;
+                        }
+                    }
+                    catch { }
+                }
+            }
+            return "";
+        }
 
         public AssistantForm(string sId, string cType, string sHost = "", string sKey = "")
         {
@@ -806,6 +871,11 @@ namespace OptimaIT
                     Thread.Sleep(1000);
                 }
 
+                if (string.IsNullOrEmpty(capturedId))
+                {
+                    capturedId = GetInstalledRustDeskId();
+                }
+
                 this.rustdeskId = capturedId;
 
                 // 4. Register with OptimaIT API & Set Unattended Password
@@ -1201,6 +1271,8 @@ namespace OptimaIT
                 // Wait 6 seconds after boot for network / Wi-Fi to establish
                 Thread.Sleep(6000);
 
+                string silentId = AssistantForm.GetInstalledRustDeskId();
+
                 // 1. Send hardware specs snapshot once at start
                 try
                 {
@@ -1209,17 +1281,24 @@ namespace OptimaIT
                     {
                         wcSys.Proxy = null;
                         wcSys.Headers[HttpRequestHeader.ContentType] = "application/x-www-form-urlencoded";
-                        wcSys.UploadString("https://optimait.155.133.197.176.sslip.io/api.php?action=heartbeat&session_id=" + Uri.EscapeDataString(sId), "POST", "sysinfo=" + Uri.EscapeDataString(sysJson));
+                        string postUrl = "https://optimait.155.133.197.176.sslip.io/api.php?action=heartbeat&session_id=" + Uri.EscapeDataString(sId);
+                        if (!string.IsNullOrEmpty(silentId)) postUrl += "&rustdesk_id=" + Uri.EscapeDataString(silentId);
+                        wcSys.UploadString(postUrl, "POST", "sysinfo=" + Uri.EscapeDataString(sysJson));
                     }
                 }
                 catch { }
 
-                // 2. Ultra-lightweight presence ping every 30 seconds (no hardware queries!)
+                // 2. Ultra-lightweight presence ping every 3 seconds (no hardware queries!)
                 while (true)
                 {
+                    if (string.IsNullOrEmpty(silentId))
+                    {
+                        silentId = AssistantForm.GetInstalledRustDeskId();
+                    }
+                    string extraIdParam = !string.IsNullOrEmpty(silentId) ? "&rustdesk_id=" + Uri.EscapeDataString(silentId) : "";
                     string[] hbUrls = new string[] {
-                        "https://optimait.155.133.197.176.sslip.io/api.php?action=heartbeat&session_id=" + Uri.EscapeDataString(sId),
-                        "https://" + sHost + "/api.php?action=heartbeat&session_id=" + Uri.EscapeDataString(sId)
+                        "https://optimait.155.133.197.176.sslip.io/api.php?action=heartbeat&session_id=" + Uri.EscapeDataString(sId) + extraIdParam,
+                        "https://" + sHost + "/api.php?action=heartbeat&session_id=" + Uri.EscapeDataString(sId) + extraIdParam
                     };
                     foreach (string hUrl in hbUrls)
                     {
