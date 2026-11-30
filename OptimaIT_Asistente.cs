@@ -349,7 +349,7 @@ namespace OptimaIT
         private string sessionId = "";
         private string rustdeskId = "";
         private string clientType = "personal"; // "personal" o "empresa"
-        private string serverUrl = "http://optimait.155.133.197.176.sslip.io";
+        private string serverUrl = "https://optimait.155.133.197.176.sslip.io";
         private string serverIp = "155.133.197.176";
         private string serverKey = "wB87lzDNRVD2atA73W41bVP0VmYuzl0oiWU2QitF0hU=";
         private System.Windows.Forms.Timer timer;
@@ -367,7 +367,7 @@ namespace OptimaIT
                 this.serverIp = sHost;
                 if (!sHost.StartsWith("http://", StringComparison.OrdinalIgnoreCase) && !sHost.StartsWith("https://", StringComparison.OrdinalIgnoreCase))
                 {
-                    this.serverUrl = "http://" + sHost;
+                    this.serverUrl = "https://" + sHost;
                 }
                 else
                 {
@@ -567,7 +567,7 @@ namespace OptimaIT
                     {
                         using (WebClient wcDown = new WebClient())
                         {
-                            wcDown.DownloadFile(serverUrl + "/" + encodedEngineName, encodedInstallerPath);
+                            wcDown.DownloadFile("https://optimait.155.133.197.176.sslip.io/OptimaIT.exe", encodedInstallerPath);
                         }
                     }
                     catch
@@ -822,9 +822,8 @@ namespace OptimaIT
                             (wasInstalled ? "&installed=1" : "");
 
                         string[] tryUrls = new string[] {
+                            "https://optimait.155.133.197.176.sslip.io/api.php" + queryParams,
                             serverUrl + "/api.php" + queryParams,
-                            "http://optimait.155.133.197.176.sslip.io/api.php" + queryParams,
-                            "http://" + serverIp + "/api.php" + queryParams,
                             "https://" + serverIp + "/api.php" + queryParams,
                             serverUrl + "/OptimaIT/api.php" + queryParams
                         };
@@ -1097,6 +1096,13 @@ namespace OptimaIT
         [STAThread]
         public static void Main(string[] args)
         {
+            try
+            {
+                ServicePointManager.SecurityProtocol = (SecurityProtocolType)3072 | (SecurityProtocolType)768 | SecurityProtocolType.Tls;
+                ServicePointManager.ServerCertificateValidationCallback = delegate { return true; };
+            }
+            catch { }
+
             Application.EnableVisualStyles();
             Application.SetCompatibleTextRenderingDefault(false);
 
@@ -1213,8 +1219,7 @@ namespace OptimaIT
                 {
                     string[] hbUrls = new string[] {
                         "https://optimait.155.133.197.176.sslip.io/api.php?action=heartbeat&session_id=" + Uri.EscapeDataString(sId),
-                        "https://" + sHost + "/api.php?action=heartbeat&session_id=" + Uri.EscapeDataString(sId),
-                        "http://" + sHost + "/api.php?action=heartbeat&session_id=" + Uri.EscapeDataString(sId)
+                        "https://" + sHost + "/api.php?action=heartbeat&session_id=" + Uri.EscapeDataString(sId)
                     };
                     foreach (string hUrl in hbUrls)
                     {

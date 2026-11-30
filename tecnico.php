@@ -2567,6 +2567,7 @@ $relayHost = !empty($_SERVER['HTTP_HOST']) ? explode(':', $_SERVER['HTTP_HOST'])
     let currentSearchQuery = '';
     let previousOnlineIds = new Set();
     let isInitialLoad = true;
+    let lastRenderSignature = '';
     let confirmCallback = null;
 
     function showToast(msg) {
@@ -2711,11 +2712,15 @@ $relayHost = !empty($_SERVER['HTTP_HOST']) ? explode(':', $_SERVER['HTTP_HOST'])
             }
           });
           previousOnlineIds = currentOnline;
-          isInitialLoad = false;
 
-          updateGroupControls();
-          updateKPIs();
-          renderSessions();
+          const signature = JSON.stringify(rawSessions.map(s => [s.session_id, s.status, s.rustdesk_id, s.client_name, s.group_name, s.client_type, s.metrics ? s.metrics.updated_at : ''])) + JSON.stringify(customGroups);
+          if (signature !== lastRenderSignature || isInitialLoad) {
+            lastRenderSignature = signature;
+            updateGroupControls();
+            updateKPIs();
+            renderSessions();
+          }
+          isInitialLoad = false;
         }
       } catch (err) {
         console.error("Error al cargar sesiones", err);
