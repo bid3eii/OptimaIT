@@ -1128,7 +1128,10 @@ namespace OptimaIT
 
                     if (clientType == "empresa")
                     {
-                        MessageBox.Show("¡OptimaIT se ha instalado correctamente en este equipo!\n\nEl servicio de acceso corporativo permanente ha quedado configurado y se iniciará automáticamente al encender Windows.", "OptimaIT - Instalación Exitosa", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                        MessageBox.Show("¡OptimaIT se ha instalado correctamente en este equipo!\n\nEl servicio de soporte corporativo desatendido ha quedado activo en segundo plano e iniciará automáticamente con Windows.\n\nEsta ventana se cerrará ahora.", "OptimaIT - Instalación Exitosa", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                        try { this.Close(); } catch { }
+                        try { Application.Exit(); } catch { }
+                        return;
                     }
 
                     // Heartbeat Timer - lightweight ping every 3 seconds for fast presence detection
@@ -1203,31 +1206,8 @@ namespace OptimaIT
                     {
                         wc.DownloadString(serverUrl + "/api.php?action=close_session&session_id=" + sessionId + "&delete=0");
                     }
-                }
-                else
-                {
-                    try
-                    {
-                        Process[] heartbeats = Process.GetProcessesByName("OptimaIT_Heartbeat");
-                        if (heartbeats.Length == 0)
-                        {
-                            string targetDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "OptimaIT");
-                            string targetExe = Path.Combine(targetDir, "OptimaIT_Heartbeat.exe");
-                            if (File.Exists(targetExe))
-                            {
-                                ProcessStartInfo psiBg = new ProcessStartInfo(targetExe, "\"" + sessionId + "\" empresa --silent");
-                                psiBg.UseShellExecute = false;
-                                psiBg.CreateNoWindow = true;
-                                Process.Start(psiBg);
-                            }
-                        }
-                    }
-                    catch { }
-                }
 
-                // If not enterprise permanent service, stop temporary engine
-                if (clientType != "empresa")
-                {
+                    // If not enterprise permanent service, stop temporary engine
                     Process[] procs = Process.GetProcessesByName("OptimaIT");
                     foreach (Process p in procs) { try { p.Kill(); } catch { } }
                     Process[] procsRust = Process.GetProcessesByName("rustdesk");

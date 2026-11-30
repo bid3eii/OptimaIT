@@ -376,21 +376,11 @@ switch ($action) {
 
                 if ($hasDirectHbbsResult) {
                     if ($peerOnlineMap[$rId] === true) {
-                        // Si el cliente envía latidos HTTP pero lleva más de 10 segundos sin responder
-                        // (por ejemplo: apagó el Wi-Fi o suspendió), marcar INACTIVO de inmediato a los 10s
-                        $hasActiveHeartbeatAgent = !empty($s['last_heartbeat']);
-                        if ($hasActiveHeartbeatAgent && ($now - $s['last_heartbeat'] > 10)) {
-                            if ($s['status'] !== 'idle' && $s['status'] !== 'closed') {
-                                $s['status'] = 'idle';
-                                $hasChanges = true;
-                            }
-                        } else {
-                            if ($s['status'] !== 'online') {
-                                $s['status'] = 'online';
-                                $hasChanges = true;
-                            }
-                            $s['last_seen'] = $now;
+                        if ($s['status'] !== 'online') {
+                            $s['status'] = 'online';
+                            $hasChanges = true;
                         }
+                        $s['last_seen'] = $now;
                     } else {
                         if ($s['status'] !== 'idle' && $s['status'] !== 'closed') {
                             $s['status'] = 'idle';
