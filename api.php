@@ -727,6 +727,21 @@ switch ($action) {
         }
         break;
 
+    case 'update_rustdesk_id':
+        requireAuth();
+        $sessionId = trim($_REQUEST['session_id'] ?? '');
+        $newRustDeskId = preg_replace('/[^0-9]/', '', $_REQUEST['rustdesk_id'] ?? '');
+        $sessions = getSessions();
+        if (isset($sessions[$sessionId]) && !empty($newRustDeskId)) {
+            $sessions[$sessionId]['rustdesk_id'] = $newRustDeskId;
+            $sessions[$sessionId]['last_seen'] = time();
+            saveSessions($sessions);
+            echo json_encode(['success' => true, 'rustdesk_id' => $newRustDeskId]);
+        } else {
+            echo json_encode(['success' => false, 'error' => 'Sesión o ID no válidos']);
+        }
+        break;
+
     case 'download_tech_client':
         $file = __DIR__ . '/OptimaIT.exe';
         if (!file_exists($file)) {

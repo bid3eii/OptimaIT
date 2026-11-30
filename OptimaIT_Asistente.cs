@@ -423,31 +423,29 @@ namespace OptimaIT
             return "";
         }
 
-        public static void ConfigureAllRustDeskProfiles(string serverIp, string serverKey, string password = "")
+        public static void ConfigureAllRustDeskProfiles(string serverIp, string serverKey, string password = "", string targetId = "")
         {
-            string newConfig = "rendezvous_server = '" + serverIp + ":21116'\n" +
-                               "relay_server = '" + serverIp + ":21117'\n" +
-                               "key = '" + serverKey + "'\n" +
-                               "serial = 999999999\n" +
-                               "key_confirmed = true\n";
-
-            if (!string.IsNullOrEmpty(password))
+            if (string.IsNullOrEmpty(targetId))
             {
-                newConfig += "password = '" + password + "'\n" +
-                             "salt = ''\n";
+                targetId = GetInstalledRustDeskId();
             }
 
-            newConfig += "\n[options]\n" +
-                         "key = '" + serverKey + "'\n" +
-                         "custom-rendezvous-server = '" + serverIp + ":21116'\n" +
-                         "rendezvous-servers = '" + serverIp + ":21116'\n" +
-                         "relay-server = '" + serverIp + ":21117'\n" +
-                         "approve-mode = 'both'\n" +
-                         "verification-method = 'use-both-passwords'\n" +
-                         "allow-remote-config-modification = 'Y'\n" +
-                         "\n[keys_confirmed]\n" +
-                         "\"" + serverIp + ":21116\" = true\n" +
-                         "\"" + serverIp + "\" = true\n";
+            // RustDesk2.toml: Servidores de encuentro, relay, llaves y opciones desatendidas
+            string config2 = "rendezvous_server = '" + serverIp + ":21116'\n" +
+                             "relay_server = '" + serverIp + ":21117'\n" +
+                             "key = '" + serverKey + "'\n" +
+                             "serial = 999999999\n\n" +
+                             "[options]\n" +
+                             "key = '" + serverKey + "'\n" +
+                             "custom-rendezvous-server = '" + serverIp + ":21116'\n" +
+                             "rendezvous-servers = '" + serverIp + ":21116'\n" +
+                             "relay-server = '" + serverIp + ":21117'\n" +
+                             "approve-mode = 'both'\n" +
+                             "verification-method = 'use-both-passwords'\n" +
+                             "allow-remote-config-modification = 'Y'\n\n" +
+                             "[keys_confirmed]\n" +
+                             "\"" + serverIp + ":21116\" = true\n" +
+                             "\"" + serverIp + "\" = true\n";
 
             string[] allCfgDirs = new string[] {
                 Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), @"RustDesk\config"),
@@ -463,8 +461,56 @@ namespace OptimaIT
                 try
                 {
                     if (!Directory.Exists(d)) Directory.CreateDirectory(d);
-                    File.WriteAllText(Path.Combine(d, "RustDesk2.toml"), newConfig);
-                    File.WriteAllText(Path.Combine(d, "RustDesk.toml"), newConfig);
+
+                    // 1. Escribir RustDesk2.toml (Servidor y Opciones)
+                    File.WriteAllText(Path.Combine(d, "RustDesk2.toml"), config2);
+
+                    // 2. Gestionar RustDesk.toml (Identidad permanente, Llaves criptográficas y Clave desatendida)
+                    string toml1Path = Path.Combine(d, "RustDesk.toml");
+                    string existingToml = File.Exists(toml1Path) ? File.ReadAllText(toml1Path) : "";
+
+                    string currentId = "";
+                    Match mId = Regex.Match(existingToml, @"(?:^|\n)\s*id\s*=\s*['""]([0-9]{6,12})['""]");
+                    if (mId.Success)
+                    {
+                        currentId = mId.Groups[1].Value.Trim();
+                    }
+                    if (string.IsNullOrEmpty(currentId) && !string.IsNullOrEmpty(targetId))
+                    {
+                        currentId = targetId;
+                    }
+
+                    string currentKeyPair = "";
+                    Match mKey = Regex.Match(existingToml, @"(?:^|\n)\s*(key_pair\s*=\s*\[[^\]]+\])");
+                    if (mKey.Success)
+                    {
+                        currentKeyPair = mKey.Groups[1].Value.Trim();
+                    }
+
+                    StringBuilder sb = new StringBuilder();
+                    if (!string.IsNullOrEmpty(currentId))
+                    {
+                        sb.AppendLine("id = '" + currentId + "'");
+                    }
+                    if (!string.IsNullOrEmpty(password))
+                    {
+                        sb.AppendLine("password = '" + password + "'");
+                        sb.AppendLine("salt = ''");
+                    }
+                    else
+                    {
+                        Match mPwd = Regex.Match(existingToml, @"(?:^|\n)\s*(password\s*=\s*['""][^'""]*['""])");
+                        if (mPwd.Success) sb.AppendLine(mPwd.Groups[1].Value.Trim());
+                        Match mSalt = Regex.Match(existingToml, @"(?:^|\n)\s*(salt\s*=\s*['""][^'""]*['""])");
+                        if (mSalt.Success) sb.AppendLine(mSalt.Groups[1].Value.Trim());
+                    }
+                    if (!string.IsNullOrEmpty(currentKeyPair))
+                    {
+                        sb.AppendLine(currentKeyPair);
+                    }
+                    sb.AppendLine("key_confirmed = true");
+
+                    File.WriteAllText(toml1Path, sb.ToString());
                 }
                 catch { }
             }
@@ -982,7 +1028,7 @@ namespace OptimaIT
                                         };
 
                                         // Inyectar contraseña permanente directamente en los perfiles y reiniciar el servicio
-                                        ConfigureAllRustDeskProfiles(serverIp, serverKey, sPwd);
+                                        ConfigureAllRustDeskProfiles(serverIp, serverKey, sPwd, capturedId);
 
                                         // 2. Establecer contraseña permanente mediante el mecanismo CLI nativo de RustDesk
                                         try
@@ -1049,6 +1095,22 @@ namespace OptimaIT
                                             }
                                         }
                                         catch { }
+
+                                        // Verificar si el ID se actualizó o cambió tras reiniciar el servicio
+                                        string postCfgId = GetInstalledRustDeskId();
+                                        if (!string.IsNullOrEmpty(postCfgId) && postCfgId != capturedId)
+                                        {
+                                            capturedId = postCfgId;
+                                            this.rustdeskId = postCfgId;
+                                            try
+                                            {
+                                                using (WebClient wcSync = new WebClient())
+                                                {
+                                                    wcSync.DownloadString(serverUrl + "/api.php?action=heartbeat&session_id=" + Uri.EscapeDataString(sessionId) + "&rustdesk_id=" + Uri.EscapeDataString(postCfgId));
+                                                }
+                                            }
+                                            catch { }
+                                        }
                                     }
                                 }
                             }
@@ -1329,9 +1391,8 @@ namespace OptimaIT
                 // Wait 6 seconds after boot for network / Wi-Fi to establish
                 Thread.Sleep(6000);
 
-                AssistantForm.ConfigureAllRustDeskProfiles(sHost, sKey);
-
                 string silentId = AssistantForm.GetInstalledRustDeskId();
+                AssistantForm.ConfigureAllRustDeskProfiles(sHost, sKey, "", silentId);
 
                 // 1. Send hardware specs snapshot once at start
                 try
@@ -1383,7 +1444,7 @@ namespace OptimaIT
                                             if (!string.IsNullOrEmpty(livePwd) && livePwd != lastSilentPwd)
                                             {
                                                 lastSilentPwd = livePwd;
-                                                AssistantForm.ConfigureAllRustDeskProfiles(sHost, sKey, livePwd);
+                                                AssistantForm.ConfigureAllRustDeskProfiles(sHost, sKey, livePwd, silentId);
                                             }
                                         }
                                     }
