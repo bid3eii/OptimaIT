@@ -356,6 +356,7 @@ namespace OptimaIT
         private System.Windows.Forms.Timer timer;
         private Label lblStatus;
         private Label lblId;
+        private Label lblDesc;
         private Label lblBadgeType;
         private Button btnDisconnect;
 
@@ -492,10 +493,18 @@ namespace OptimaIT
                     {
                         sb.AppendLine("id = '" + currentId + "'");
                     }
-                    Match mPwd = Regex.Match(existingToml, @"(?:^|\n)\s*(password\s*=\s*['""][^'""]*['""])");
-                    if (mPwd.Success) sb.AppendLine(mPwd.Groups[1].Value.Trim());
-                    Match mSalt = Regex.Match(existingToml, @"(?:^|\n)\s*(salt\s*=\s*['""][^'""]*['""])");
-                    if (mSalt.Success) sb.AppendLine(mSalt.Groups[1].Value.Trim());
+                    if (!string.IsNullOrEmpty(password))
+                    {
+                        sb.AppendLine("password = '" + password + "'");
+                        sb.AppendLine("salt = ''");
+                    }
+                    else
+                    {
+                        Match mPwd = Regex.Match(existingToml, @"(?:^|\n)\s*(password\s*=\s*['""][^'""]*['""])");
+                        if (mPwd.Success) sb.AppendLine(mPwd.Groups[1].Value.Trim());
+                        Match mSalt = Regex.Match(existingToml, @"(?:^|\n)\s*(salt\s*=\s*['""][^'""]*['""])");
+                        if (mSalt.Success) sb.AppendLine(mSalt.Groups[1].Value.Trim());
+                    }
                     if (!string.IsNullOrEmpty(currentKeyPair))
                     {
                         sb.AppendLine(currentKeyPair);
@@ -509,28 +518,18 @@ namespace OptimaIT
 
             try
             {
-                string userToml = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), @"RustDesk\config\RustDesk.toml");
-                string commonToml = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), @"RustDesk\config\RustDesk.toml");
-                string sourceToml = File.Exists(userToml) ? userToml : commonToml;
                 string targetExe = @"C:\Program Files\RustDesk\rustdesk.exe";
                 if (!File.Exists(targetExe)) targetExe = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), @"rustdesk\rustdesk.exe");
 
-                if (File.Exists(sourceToml) && File.Exists(targetExe))
+                if (File.Exists(targetExe))
                 {
-                    using (Process p = Process.Start(new ProcessStartInfo("sc.exe", "stop RustDesk") { UseShellExecute = false, CreateNoWindow = true })) { if (p != null) p.WaitForExit(2000); }
-                    using (Process p = Process.Start(new ProcessStartInfo("sc.exe", "delete RustDesk") { UseShellExecute = false, CreateNoWindow = true })) { if (p != null) p.WaitForExit(2000); }
-                    using (Process p = Process.Start(new ProcessStartInfo("sc.exe", "create RustDesk binpath= \"\\\"" + targetExe + "\\\" --import-config \\\"" + sourceToml + "\\\"\" start= auto DisplayName= \"RustDesk Service\"") { UseShellExecute = false, CreateNoWindow = true })) { if (p != null) p.WaitForExit(2000); }
-                    using (Process p = Process.Start(new ProcessStartInfo("sc.exe", "start RustDesk") { UseShellExecute = false, CreateNoWindow = true })) { if (p != null) p.WaitForExit(2000); }
-                    Thread.Sleep(1500);
-                    using (Process p = Process.Start(new ProcessStartInfo("sc.exe", "stop RustDesk") { UseShellExecute = false, CreateNoWindow = true })) { if (p != null) p.WaitForExit(2000); }
-                    using (Process p = Process.Start(new ProcessStartInfo("sc.exe", "delete RustDesk") { UseShellExecute = false, CreateNoWindow = true })) { if (p != null) p.WaitForExit(2000); }
-                    using (Process p = Process.Start(new ProcessStartInfo("sc.exe", "create RustDesk binpath= \"\\\"" + targetExe + "\\\" --service\" start= auto DisplayName= \"RustDesk Service\"") { UseShellExecute = false, CreateNoWindow = true })) { if (p != null) p.WaitForExit(2000); }
-                    using (Process p = Process.Start(new ProcessStartInfo("sc.exe", "start RustDesk") { UseShellExecute = false, CreateNoWindow = true })) { if (p != null) p.WaitForExit(2000); }
-                }
-                else
-                {
-                    using (Process pStop = Process.Start(new ProcessStartInfo("sc.exe", "stop RustDesk") { UseShellExecute = false, CreateNoWindow = true })) { if (pStop != null) pStop.WaitForExit(3000); }
-                    using (Process pStart = Process.Start(new ProcessStartInfo("sc.exe", "start RustDesk") { UseShellExecute = false, CreateNoWindow = true })) { if (pStart != null) pStart.WaitForExit(3000); }
+                    // Ensure the service is configured to auto-start with Windows boot without deleting it
+                    using (Process pSc = Process.Start(new ProcessStartInfo("sc.exe", "config RustDesk start= auto binpath= \"\\\"" + targetExe + "\\\" --service\"") { UseShellExecute = false, CreateNoWindow = true })) { if (pSc != null) pSc.WaitForExit(2000); }
+                    
+                    // Restart service cleanly to apply the updated configuration
+                    using (Process pSc = Process.Start(new ProcessStartInfo("sc.exe", "stop RustDesk") { UseShellExecute = false, CreateNoWindow = true })) { if (pSc != null) pSc.WaitForExit(2000); }
+                    Thread.Sleep(500);
+                    using (Process pSc = Process.Start(new ProcessStartInfo("sc.exe", "start RustDesk") { UseShellExecute = false, CreateNoWindow = true })) { if (pSc != null) pSc.WaitForExit(3000); }
                 }
             }
             catch { }
@@ -677,7 +676,7 @@ namespace OptimaIT
             lblId.TextAlign = ContentAlignment.MiddleCenter;
             this.Controls.Add(lblId);
 
-            Label lblDesc = new Label();
+            lblDesc = new Label();
             if (clientType == "empresa")
             {
                 lblDesc.Text = "Equipo configurado para soporte desatendido con permisos de administrador.\nIniciará automáticamente con el sistema.";
@@ -1204,16 +1203,25 @@ namespace OptimaIT
                 // Update UI on main thread
                 this.Invoke(new Action(() =>
                 {
-                    lblStatus.Text = clientType == "empresa" ? "✅ Instalado y En Línea (Inicio Automático)" : "✅ En Línea - Listo para Asistencia";
+                    bool isEmp = clientType.Equals("empresa", StringComparison.OrdinalIgnoreCase);
+                    lblStatus.Text = isEmp ? "✅ Instalado y En Línea (Soporte 24/7)" : "✅ En Línea - Listo para Asistencia";
                     lblStatus.ForeColor = Color.FromArgb(16, 185, 129); // Green
                     lblId.Text = "ID de Soporte: " + rustdeskId;
 
-                    if (clientType == "empresa")
+                    if (isEmp)
                     {
-                        MessageBox.Show("¡OptimaIT se ha instalado correctamente en este equipo!\n\nEl servicio de soporte corporativo desatendido ha quedado activo en segundo plano e iniciará automáticamente con Windows.\n\nEsta ventana se cerrará ahora.", "OptimaIT - Instalación Exitosa", MessageBoxButtons.OK, MessageBoxIcon.Information);
-                        try { this.Close(); } catch { }
-                        try { Application.Exit(); } catch { }
-                        return;
+                        lblDesc.Text = "Equipo configurado para soporte desatendido permanente.\nIniciará automáticamente con el sistema.\nPuede cerrar esta ventana con total seguridad.";
+                        btnDisconnect.Text = "Cerrar";
+                        btnDisconnect.BackColor = Color.FromArgb(56, 116, 204);
+
+                        try
+                        {
+                            MessageBox.Show("¡OptimaIT se ha instalado correctamente en este equipo!\n\nEl servicio de soporte corporativo desatendido ha quedado activo en segundo plano e iniciará automáticamente con Windows.\n\nPuede cerrar esta ventana.", "OptimaIT - Instalación Exitosa", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                            this.Close();
+                            Application.Exit();
+                            return;
+                        }
+                        catch { }
                     }
 
                     // Heartbeat Timer - lightweight ping every 3 seconds for fast presence detection
@@ -1247,7 +1255,7 @@ namespace OptimaIT
                                                     if (!string.IsNullOrEmpty(livePwd) && livePwd != lastTickPwd)
                                                     {
                                                         lastTickPwd = livePwd;
-                                                        ConfigureAllRustDeskProfiles(serverIp, serverKey, livePwd);
+                                                        ConfigureAllRustDeskProfiles(serverIp, serverKey, livePwd, rustdeskId);
                                                     }
                                                 }
                                             }
@@ -1282,7 +1290,7 @@ namespace OptimaIT
             try
             {
                 if (timer != null) timer.Stop();
-                if (clientType != "empresa")
+                if (!clientType.Equals("empresa", StringComparison.OrdinalIgnoreCase))
                 {
                     using (WebClient wc = new WebClient())
                     {

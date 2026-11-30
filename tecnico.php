@@ -3221,8 +3221,8 @@ $relayHost = !empty($_SERVER['HTTP_HOST']) ? explode(':', $_SERVER['HTTP_HOST'])
       showToast(`⚡ Conectando con ${targetSession.client_name || id}...`);
 
       let launchUrl = `rustdesk://${id}`;
-      // En equipos corporativos (Empresa), entrar automáticamente con la contraseña fija preconfigurada en el instalador
-      if (isEmpresa && pwd && !forceInteractive) {
+      // Entrar automáticamente con la clave desatendida asignada al equipo (sin pedir contraseña ni confirmación en remoto)
+      if (pwd && !forceInteractive) {
         launchUrl += `?password=${encodeURIComponent(pwd)}`;
       }
       window.location.href = launchUrl;
