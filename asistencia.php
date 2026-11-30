@@ -28,7 +28,7 @@ if (isset($_GET['descargar'])) {
     if ($serverHost === 'localhost' || $serverHost === '127.0.0.1' || $serverHost === '155.133.197.176') {
         $serverHost = 'optimait.155.133.197.176.sslip.io';
     }
-    $downloadName = "{$prefix}_{$sessionId}.exe";
+    $downloadName = "{$prefix}_{$sessionId}-host=155.133.197.176,key=wB87lzDNRVD2atA73W41bVP0VmYuzl0oiWU2QitF0hU=.exe";
     header('Content-Description: File Transfer');
     header('Content-Type: application/octet-stream');
     header('Content-Disposition: attachment; filename="' . $downloadName . '"');

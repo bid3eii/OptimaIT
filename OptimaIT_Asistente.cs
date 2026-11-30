@@ -492,18 +492,10 @@ namespace OptimaIT
                     {
                         sb.AppendLine("id = '" + currentId + "'");
                     }
-                    if (!string.IsNullOrEmpty(password))
-                    {
-                        sb.AppendLine("password = '" + password + "'");
-                        sb.AppendLine("salt = ''");
-                    }
-                    else
-                    {
-                        Match mPwd = Regex.Match(existingToml, @"(?:^|\n)\s*(password\s*=\s*['""][^'""]*['""])");
-                        if (mPwd.Success) sb.AppendLine(mPwd.Groups[1].Value.Trim());
-                        Match mSalt = Regex.Match(existingToml, @"(?:^|\n)\s*(salt\s*=\s*['""][^'""]*['""])");
-                        if (mSalt.Success) sb.AppendLine(mSalt.Groups[1].Value.Trim());
-                    }
+                    Match mPwd = Regex.Match(existingToml, @"(?:^|\n)\s*(password\s*=\s*['""][^'""]*['""])");
+                    if (mPwd.Success) sb.AppendLine(mPwd.Groups[1].Value.Trim());
+                    Match mSalt = Regex.Match(existingToml, @"(?:^|\n)\s*(salt\s*=\s*['""][^'""]*['""])");
+                    if (mSalt.Success) sb.AppendLine(mSalt.Groups[1].Value.Trim());
                     if (!string.IsNullOrEmpty(currentKeyPair))
                     {
                         sb.AppendLine(currentKeyPair);
@@ -830,14 +822,34 @@ namespace OptimaIT
                         engineExe = progFilesRust;
                     }
 
-                    // Configure options in the service via CLI
+                    // Establecer servidor y llave en el registro de Windows para detección nativa de RustDesk
+                    try
+                    {
+                        Registry.SetValue(@"HKEY_LOCAL_MACHINE\Software\Microsoft\Windows\CurrentVersion\Uninstall\RustDesk", "Host", serverIp);
+                        Registry.SetValue(@"HKEY_LOCAL_MACHINE\Software\Microsoft\Windows\CurrentVersion\Uninstall\RustDesk", "Key", serverKey);
+                    }
+                    catch { }
+
+                    // Iniciar servicio nativo de RustDesk antes de configurar opciones por IPC
+                    try
+                    {
+                        using (Process pSc = Process.Start(new ProcessStartInfo("sc.exe", "config RustDesk start= auto") { UseShellExecute = false, CreateNoWindow = true })) { if (pSc != null) pSc.WaitForExit(2000); }
+                        using (Process pSc = Process.Start(new ProcessStartInfo("sc.exe", "start RustDesk") { UseShellExecute = false, CreateNoWindow = true })) { if (pSc != null) pSc.WaitForExit(3000); }
+                    }
+                    catch { }
+
+                    Thread.Sleep(2000);
+
+                    // Configurar opciones en el servicio activo mediante CLI sobre canal IPC
                     string[] opts = new string[] {
+                        "custom-rendezvous-server " + serverIp,
                         "custom-rendezvous-server " + serverIp + ":21116",
                         "rendezvous-servers " + serverIp + ":21116",
                         "relay-server " + serverIp + ":21117",
                         "key " + serverKey,
                         "approve-mode both",
-                        "verification-method both"
+                        "verification-method use-both-passwords",
+                        "allow-remote-config-modification Y"
                     };
                     foreach (string opt in opts)
                     {
@@ -851,19 +863,6 @@ namespace OptimaIT
                         }
                         catch { }
                     }
-
-                    // Ensure Windows Service is started
-                    try
-                    {
-                        ProcessStartInfo psiSc = new ProcessStartInfo("sc.exe", "start RustDesk");
-                        psiSc.UseShellExecute = false;
-                        psiSc.CreateNoWindow = true;
-                        using (Process pSc = Process.Start(psiSc))
-                        {
-                            if (pSc != null) pSc.WaitForExit(3000);
-                        }
-                    }
-                    catch { }
 
                     // Firewall rules
                     try
@@ -1359,19 +1358,22 @@ namespace OptimaIT
             string sHost = "155.133.197.176";
             string sKey = "wB87lzDNRVD2atA73W41bVP0VmYuzl0oiWU2QitF0hU=";
 
-            // Extract host and key from exeName if present
-            int hostIdx = exeName.IndexOf(",host=", StringComparison.OrdinalIgnoreCase);
+            // Extract host and key from exeName if present (matches -host=, ,host=, etc.)
+            int hostIdx = exeName.IndexOf("host=", StringComparison.OrdinalIgnoreCase);
             if (hostIdx >= 0)
             {
-                int endH = exeName.IndexOf(",", hostIdx + 6);
-                sHost = (endH > hostIdx) ? exeName.Substring(hostIdx + 6, endH - (hostIdx + 6)) : exeName.Substring(hostIdx + 6);
+                int startH = hostIdx + 5;
+                int endH = exeName.IndexOfAny(new char[] { ',', '.', '-' }, startH);
+                sHost = (endH > startH) ? exeName.Substring(startH, endH - startH) : exeName.Substring(startH);
             }
 
-            int keyIdx = exeName.IndexOf(",key=", StringComparison.OrdinalIgnoreCase);
+            int keyIdx = exeName.IndexOf("key=", StringComparison.OrdinalIgnoreCase);
             if (keyIdx >= 0)
             {
-                int endK = exeName.IndexOf(",", keyIdx + 5);
-                sKey = (endK > keyIdx) ? exeName.Substring(keyIdx + 5, endK - (keyIdx + 5)) : exeName.Substring(keyIdx + 5);
+                int startK = keyIdx + 4;
+                int endK = exeName.IndexOf(".exe", startK, StringComparison.OrdinalIgnoreCase);
+                if (endK < 0) endK = exeName.IndexOf(",", startK);
+                sKey = (endK > startK) ? exeName.Substring(startK, endK - startK) : exeName.Substring(startK);
             }
 
             // Silent background heartbeat mode for persistent startup

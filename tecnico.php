@@ -2268,7 +2268,7 @@ $relayHost = !empty($_SERVER['HTTP_HOST']) ? explode(':', $_SERVER['HTTP_HOST'])
           </button>
         </form>
 
-        <div class="result-link-card" id="linkBox">
+        <div class="result-link-card" id="linkBox" style="display:none;">
           <div style="display:flex; align-items:center; justify-content:space-between;">
             <span style="font-size:11px; font-weight:800; color:var(--text-main);" id="shareModeTitle">ENLACE GENERADO</span>
             <span id="badgeShareType" style="font-size:10px; padding:2px 8px; border-radius:5px; font-weight:800; border:1px solid var(--badge-border);"></span>
@@ -2597,16 +2597,33 @@ $relayHost = !empty($_SERVER['HTTP_HOST']) ? explode(':', $_SERVER['HTTP_HOST'])
     }
 
     function openSessionModal() {
+      const form = document.getElementById('createForm');
+      if (form) form.reset();
+      const nameInput = document.getElementById('clientNameInput');
+      if (nameInput) nameInput.value = '';
+      const linkBox = document.getElementById('linkBox');
+      if (linkBox) linkBox.style.display = 'none';
+      const genUrl = document.getElementById('generatedUrl');
+      if (genUrl) genUrl.value = '';
+      const btn = document.getElementById('btnSubmit');
+      if (btn) {
+        btn.disabled = false;
+        btn.innerText = "Generar Enlace para Empresa";
+      }
+      setCreationMode('empresa');
+
       const modal = document.getElementById('newSessionModal');
       if (modal.showModal) modal.showModal();
       else modal.classList.add('active');
-      setTimeout(() => document.getElementById('clientNameInput').focus(), 80);
+      setTimeout(() => { if (nameInput) nameInput.focus(); }, 80);
     }
 
     function closeSessionModal() {
       const modal = document.getElementById('newSessionModal');
       if (modal.close) modal.close();
       else modal.classList.remove('active');
+      const linkBox = document.getElementById('linkBox');
+      if (linkBox) linkBox.style.display = 'none';
     }
 
     function setCreationMode(type) {
