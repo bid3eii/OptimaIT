@@ -2608,26 +2608,31 @@ $relayHost = !empty($_SERVER['HTTP_HOST']) ? explode(':', $_SERVER['HTTP_HOST'])
       const btn = document.getElementById('btnSubmit');
       if (btn) {
         btn.disabled = false;
-        btn.innerText = "Generar Enlace para Empresa";
+        btn.innerHTML = `<svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M13.828 10.172a4 4 0 00-5.656 0l-4 4a4 4 0 105.656 5.656l1.102-1.101m-.758-4.899a4 4 0 005.656 0l4-4a4 4 0 00-5.656-5.656l-1.1 1.1"></path></svg> <span id="btnSubmitText">Generar Enlace para Empresa</span>`;
       }
       setCreationMode('empresa');
 
       const modal = document.getElementById('newSessionModal');
-      if (modal.showModal) modal.showModal();
-      else modal.classList.add('active');
+      if (modal) {
+        if (typeof modal.showModal === 'function') modal.showModal();
+        else modal.classList.add('active');
+      }
       setTimeout(() => { if (nameInput) nameInput.focus(); }, 80);
     }
 
     function closeSessionModal() {
       const modal = document.getElementById('newSessionModal');
-      if (modal.close) modal.close();
-      else modal.classList.remove('active');
+      if (modal) {
+        if (typeof modal.close === 'function') modal.close();
+        else modal.classList.remove('active');
+      }
       const linkBox = document.getElementById('linkBox');
       if (linkBox) linkBox.style.display = 'none';
     }
 
     function setCreationMode(type) {
-      document.getElementById('clientTypeInput').value = type;
+      const typeInput = document.getElementById('clientTypeInput');
+      if (typeInput) typeInput.value = type;
       const btnP = document.getElementById('btnModePersonal');
       const btnE = document.getElementById('btnModeEmpresa');
       const notice = document.getElementById('noticeText');
@@ -2636,21 +2641,25 @@ $relayHost = !empty($_SERVER['HTTP_HOST']) ? explode(':', $_SERVER['HTTP_HOST'])
       const btnText = document.getElementById('btnSubmitText');
 
       if (type === 'empresa') {
-        btnP.classList.remove('active');
-        btnE.classList.add('active');
-        notice.className = 'notice-box orange';
-        notice.innerHTML = `<span>🏢 <strong>Modo Empresa:</strong> Genera instalador desatendido que iniciará automáticamente con Windows.</span>`;
-        grpCont.style.display = 'block';
-        lblName.innerText = "Nombre de la Empresa o Equipo:";
-        btnText.innerText = "Generar Enlace para Empresa";
+        if (btnP) btnP.classList.remove('active');
+        if (btnE) btnE.classList.add('active');
+        if (notice) {
+          notice.className = 'notice-box orange';
+          notice.innerHTML = `<span>🏢 <strong>Modo Empresa:</strong> Genera instalador desatendido que iniciará automáticamente con Windows.</span>`;
+        }
+        if (grpCont) grpCont.style.display = 'block';
+        if (lblName) lblName.innerText = "Nombre de la Empresa o Equipo:";
+        if (btnText) btnText.innerText = "Generar Enlace para Empresa";
       } else {
-        btnE.classList.remove('active');
-        btnP.classList.add('active');
-        notice.className = 'notice-box';
-        notice.innerHTML = `<span>👤 <strong>Persona Natural:</strong> Asistente temporal directo de un solo clic sin requerir instalación.</span>`;
-        grpCont.style.display = 'none';
-        lblName.innerText = "Nombre del Cliente:";
-        btnText.innerText = "Generar Enlace para Persona Natural";
+        if (btnE) btnE.classList.remove('active');
+        if (btnP) btnP.classList.add('active');
+        if (notice) {
+          notice.className = 'notice-box';
+          notice.innerHTML = `<span>👤 <strong>Persona Natural:</strong> Asistente temporal directo de un solo clic sin requerir instalación.</span>`;
+        }
+        if (grpCont) grpCont.style.display = 'none';
+        if (lblName) lblName.innerText = "Nombre del Cliente:";
+        if (btnText) btnText.innerText = "Generar Enlace para Persona Natural";
       }
     }
 
@@ -3043,7 +3052,9 @@ $relayHost = !empty($_SERVER['HTTP_HOST']) ? explode(':', $_SERVER['HTTP_HOST'])
       const btn = document.getElementById('btnSubmit');
 
       btn.disabled = true;
-      btn.innerText = "Generando...";
+      const curBtnText = document.getElementById('btnSubmitText');
+      if (curBtnText) curBtnText.innerText = "Generando...";
+      else btn.innerText = "Generando...";
 
       try {
         const res = await fetch(`api.php?action=create_session&client_name=${encodeURIComponent(name)}&client_type=${type}&group_name=${encodeURIComponent(group)}`);
