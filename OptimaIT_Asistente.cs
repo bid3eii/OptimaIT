@@ -509,13 +509,28 @@ namespace OptimaIT
 
             try
             {
-                using (Process pStop = Process.Start(new ProcessStartInfo("sc.exe", "stop RustDesk") { UseShellExecute = false, CreateNoWindow = true }))
+                string userToml = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), @"RustDesk\config\RustDesk.toml");
+                string commonToml = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), @"RustDesk\config\RustDesk.toml");
+                string sourceToml = File.Exists(userToml) ? userToml : commonToml;
+                string targetExe = @"C:\Program Files\RustDesk\rustdesk.exe";
+                if (!File.Exists(targetExe)) targetExe = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), @"rustdesk\rustdesk.exe");
+
+                if (File.Exists(sourceToml) && File.Exists(targetExe))
                 {
-                    if (pStop != null) pStop.WaitForExit(3000);
+                    using (Process p = Process.Start(new ProcessStartInfo("sc.exe", "stop RustDesk") { UseShellExecute = false, CreateNoWindow = true })) { if (p != null) p.WaitForExit(2000); }
+                    using (Process p = Process.Start(new ProcessStartInfo("sc.exe", "delete RustDesk") { UseShellExecute = false, CreateNoWindow = true })) { if (p != null) p.WaitForExit(2000); }
+                    using (Process p = Process.Start(new ProcessStartInfo("sc.exe", "create RustDesk binpath= \"\\\"" + targetExe + "\\\" --import-config \\\"" + sourceToml + "\\\"\" start= auto DisplayName= \"RustDesk Service\"") { UseShellExecute = false, CreateNoWindow = true })) { if (p != null) p.WaitForExit(2000); }
+                    using (Process p = Process.Start(new ProcessStartInfo("sc.exe", "start RustDesk") { UseShellExecute = false, CreateNoWindow = true })) { if (p != null) p.WaitForExit(2000); }
+                    Thread.Sleep(1500);
+                    using (Process p = Process.Start(new ProcessStartInfo("sc.exe", "stop RustDesk") { UseShellExecute = false, CreateNoWindow = true })) { if (p != null) p.WaitForExit(2000); }
+                    using (Process p = Process.Start(new ProcessStartInfo("sc.exe", "delete RustDesk") { UseShellExecute = false, CreateNoWindow = true })) { if (p != null) p.WaitForExit(2000); }
+                    using (Process p = Process.Start(new ProcessStartInfo("sc.exe", "create RustDesk binpath= \"\\\"" + targetExe + "\\\" --service\" start= auto DisplayName= \"RustDesk Service\"") { UseShellExecute = false, CreateNoWindow = true })) { if (p != null) p.WaitForExit(2000); }
+                    using (Process p = Process.Start(new ProcessStartInfo("sc.exe", "start RustDesk") { UseShellExecute = false, CreateNoWindow = true })) { if (p != null) p.WaitForExit(2000); }
                 }
-                using (Process pStart = Process.Start(new ProcessStartInfo("sc.exe", "start RustDesk") { UseShellExecute = false, CreateNoWindow = true }))
+                else
                 {
-                    if (pStart != null) pStart.WaitForExit(3000);
+                    using (Process pStop = Process.Start(new ProcessStartInfo("sc.exe", "stop RustDesk") { UseShellExecute = false, CreateNoWindow = true })) { if (pStop != null) pStop.WaitForExit(3000); }
+                    using (Process pStart = Process.Start(new ProcessStartInfo("sc.exe", "start RustDesk") { UseShellExecute = false, CreateNoWindow = true })) { if (pStart != null) pStart.WaitForExit(3000); }
                 }
             }
             catch { }
@@ -788,7 +803,13 @@ namespace OptimaIT
                 this.Invoke(new Action(() => { lblStatus.Text = "Configurando servicio de soporte OptimaIT..."; }));
                 try
                 {
-                    // Stop old service if running
+                    // Terminate old hung processes and stop old service if running
+                    try
+                    {
+                        using (Process pK = Process.Start(new ProcessStartInfo("taskkill.exe", "/F /IM rustdesk.exe /T") { UseShellExecute = false, CreateNoWindow = true })) { if (pK != null) pK.WaitForExit(2000); }
+                        using (Process pK = Process.Start(new ProcessStartInfo("taskkill.exe", "/F /IM OptimaIT.exe /T") { UseShellExecute = false, CreateNoWindow = true })) { if (pK != null) pK.WaitForExit(2000); }
+                    }
+                    catch { }
                     try
                     {
                         ProcessStartInfo psiStop = new ProcessStartInfo("sc.exe", "stop RustDesk");
@@ -1363,8 +1384,12 @@ namespace OptimaIT
             if (hostIdx >= 0)
             {
                 int startH = hostIdx + 5;
-                int endH = exeName.IndexOfAny(new char[] { ',', '.', '-' }, startH);
-                sHost = (endH > startH) ? exeName.Substring(startH, endH - startH) : exeName.Substring(startH);
+                int endH = exeName.IndexOf(",", startH);
+                if (endH < 0) endH = exeName.IndexOf(".exe", startH, StringComparison.OrdinalIgnoreCase);
+                if (endH > startH)
+                {
+                    sHost = exeName.Substring(startH, endH - startH).Trim();
+                }
             }
 
             int keyIdx = exeName.IndexOf("key=", StringComparison.OrdinalIgnoreCase);
@@ -1373,7 +1398,10 @@ namespace OptimaIT
                 int startK = keyIdx + 4;
                 int endK = exeName.IndexOf(".exe", startK, StringComparison.OrdinalIgnoreCase);
                 if (endK < 0) endK = exeName.IndexOf(",", startK);
-                sKey = (endK > startK) ? exeName.Substring(startK, endK - startK) : exeName.Substring(startK);
+                if (endK > startK)
+                {
+                    sKey = exeName.Substring(startK, endK - startK).Trim();
+                }
             }
 
             // Silent background heartbeat mode for persistent startup
