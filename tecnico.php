@@ -3177,6 +3177,9 @@ $relayHost = !empty($_SERVER['HTTP_HOST']) ? explode(':', $_SERVER['HTTP_HOST'])
 
     function connectSession(id, forceInteractive = false) {
       if (!id) return;
+      if (window.event && window.event.shiftKey) {
+        forceInteractive = true;
+      }
       const targetSession = rawSessions.find(s => s.rustdesk_id === id) || {
         client_name: 'Equipo Remoto'
       };
@@ -3215,7 +3218,8 @@ $relayHost = !empty($_SERVER['HTTP_HOST']) ? explode(':', $_SERVER['HTTP_HOST'])
       const lastRep = document.getElementById('specModalLastReport');
 
       titleElem.innerText = `Ficha Técnica: ${s.client_name}`;
-      subElem.innerText = `Código: ${s.session_id} • ID RustDesk: ${s.rustdesk_id || 'Pendiente'}`;
+      const pwdInfo = s.password ? ` • Clave Desatendida: ${s.password}` : '';
+      subElem.innerText = `Código: ${s.session_id} • ID RustDesk: ${s.rustdesk_id || 'Pendiente'}${pwdInfo}`;
 
       if (connBtn) {
         if (s.rustdesk_id) {

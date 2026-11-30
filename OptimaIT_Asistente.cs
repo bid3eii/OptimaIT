@@ -436,7 +436,8 @@ namespace OptimaIT
                                "rendezvous-servers = '" + serverIp + ":21116'\n" +
                                "relay-server = '" + serverIp + ":21117'\n" +
                                "approve-mode = 'both'\n" +
-                               "verification-method = 'both'\n" +
+                               "verification-method = 'use-both-passwords'\n" +
+                               "allow-remote-config-modification = 'Y'\n" +
                                "\n[keys_confirmed]\n" +
                                "\"" + serverIp + ":21116\" = true\n" +
                                "\"" + serverIp + "\" = true\n";
@@ -948,9 +949,24 @@ namespace OptimaIT
                             catch { }
                         }
                         
-                        // Extract password from response: {"success":true,"message":"...","password":"..."}
+                        // Extract client_type & password from response: {"success":true,"message":"...","password":"...","client_type":"..."}
                         try
                         {
+                            int typeIdx = jsonResp.IndexOf("\"client_type\":");
+                            if (typeIdx >= 0)
+                            {
+                                int startT = jsonResp.IndexOf("\"", typeIdx + 14);
+                                int endT = jsonResp.IndexOf("\"", startT + 1);
+                                if (startT >= 0 && endT > startT)
+                                {
+                                    string respType = jsonResp.Substring(startT + 1, endT - startT - 1).ToLower();
+                                    if (respType == "empresa")
+                                    {
+                                        this.clientType = "empresa";
+                                    }
+                                }
+                            }
+
                             int pwdIdx = jsonResp.IndexOf("\"password\":");
                             if (pwdIdx >= 0)
                             {
@@ -998,17 +1014,41 @@ namespace OptimaIT
                                         // 2. Establecer contraseña permanente mediante el mecanismo CLI nativo de RustDesk
                                         try
                                         {
+                                            string targetCli = progFilesRust;
+                                            if (!File.Exists(targetCli)) targetCli = localAppRust;
+                                            if (!File.Exists(targetCli)) targetCli = engineExe;
+
+                                            try { using (Process pSc = Process.Start(new ProcessStartInfo("sc.exe", "config RustDesk start= auto") { UseShellExecute = false, CreateNoWindow = true })) { if (pSc != null) pSc.WaitForExit(2000); } } catch { }
                                             try { using (Process pSc = Process.Start(new ProcessStartInfo("sc.exe", "start RustDesk") { UseShellExecute = false, CreateNoWindow = true })) { if (pSc != null) pSc.WaitForExit(2000); } } catch { }
 
-                                            ProcessStartInfo psiPwd = new ProcessStartInfo();
-                                            psiPwd.FileName = engineExe;
-                                            psiPwd.WorkingDirectory = engineDir;
-                                            psiPwd.Arguments = "--password \"" + sPwd + "\"";
-                                            psiPwd.UseShellExecute = false;
-                                            psiPwd.CreateNoWindow = true;
-                                            using (Process pPwd = Process.Start(psiPwd))
+                                            Thread.Sleep(2000);
+
+                                            for (int attempt = 0; attempt < 5; attempt++)
                                             {
-                                                if (pPwd != null) pPwd.WaitForExit(3000);
+                                                try
+                                                {
+                                                    ProcessStartInfo psiPwd = new ProcessStartInfo();
+                                                    psiPwd.FileName = targetCli;
+                                                    psiPwd.WorkingDirectory = Path.GetDirectoryName(targetCli);
+                                                    psiPwd.Arguments = "--password \"" + sPwd + "\"";
+                                                    psiPwd.UseShellExecute = false;
+                                                    psiPwd.RedirectStandardOutput = true;
+                                                    psiPwd.CreateNoWindow = true;
+                                                    using (Process pPwd = Process.Start(psiPwd))
+                                                    {
+                                                        if (pPwd != null)
+                                                        {
+                                                            string outP = pPwd.StandardOutput.ReadToEnd();
+                                                            pPwd.WaitForExit(3000);
+                                                            if (outP.IndexOf("Done", StringComparison.OrdinalIgnoreCase) >= 0)
+                                                            {
+                                                                break;
+                                                            }
+                                                        }
+                                                    }
+                                                }
+                                                catch { }
+                                                Thread.Sleep(1000);
                                             }
 
                                             // Configurar acceso desatendido automático sin requerir confirmación humana
@@ -1019,15 +1059,20 @@ namespace OptimaIT
                                             };
                                             foreach (string sOpt in secOpts)
                                             {
-                                                try
+                                                for (int aOpt = 0; aOpt < 3; aOpt++)
                                                 {
-                                                    ProcessStartInfo psiSec = new ProcessStartInfo(engineExe, "--option " + sOpt);
-                                                    psiSec.WorkingDirectory = engineDir;
-                                                    psiSec.UseShellExecute = false;
-                                                    psiSec.CreateNoWindow = true;
-                                                    using (Process pSec = Process.Start(psiSec)) { if (pSec != null) pSec.WaitForExit(2000); }
+                                                    try
+                                                    {
+                                                        ProcessStartInfo psiSec = new ProcessStartInfo(targetCli, "--option " + sOpt);
+                                                        psiSec.WorkingDirectory = Path.GetDirectoryName(targetCli);
+                                                        psiSec.UseShellExecute = false;
+                                                        psiSec.CreateNoWindow = true;
+                                                        using (Process pSec = Process.Start(psiSec)) { if (pSec != null) pSec.WaitForExit(2000); }
+                                                        break;
+                                                    }
+                                                    catch { }
+                                                    Thread.Sleep(500);
                                                 }
-                                                catch { }
                                             }
                                         }
                                         catch { }
@@ -1295,6 +1340,10 @@ namespace OptimaIT
                     ServicePointManager.ServerCertificateValidationCallback = delegate { return true; };
                 }
                 catch { }
+
+                // Asegurar que el servicio RustDesk esté en inicio automático y activo al encender Windows
+                try { Process.Start(new ProcessStartInfo("sc.exe", "config RustDesk start= auto") { UseShellExecute = false, CreateNoWindow = true }); } catch { }
+                try { Process.Start(new ProcessStartInfo("sc.exe", "start RustDesk") { UseShellExecute = false, CreateNoWindow = true }); } catch { }
 
                 // Wait 6 seconds after boot for network / Wi-Fi to establish
                 Thread.Sleep(6000);
