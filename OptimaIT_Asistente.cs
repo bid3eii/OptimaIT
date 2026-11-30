@@ -423,6 +423,70 @@ namespace OptimaIT
             return "";
         }
 
+        public static void ConfigureAllRustDeskProfiles(string serverIp, string serverKey)
+        {
+            string newConfig = "rendezvous_server = '" + serverIp + ":21116'\n" +
+                               "relay_server = '" + serverIp + ":21117'\n" +
+                               "key = '" + serverKey + "'\n" +
+                               "serial = 999999999\n" +
+                               "key_confirmed = true\n" +
+                               "\n[options]\n" +
+                               "key = '" + serverKey + "'\n" +
+                               "custom-rendezvous-server = '" + serverIp + ":21116'\n" +
+                               "rendezvous-servers = '" + serverIp + ":21116'\n" +
+                               "relay-server = '" + serverIp + ":21117'\n" +
+                               "approve-mode = 'both'\n" +
+                               "verification-method = 'both'\n" +
+                               "\n[keys_confirmed]\n" +
+                               "\"" + serverIp + ":21116\" = true\n" +
+                               "\"" + serverIp + "\" = true\n";
+
+            string[] allCfgDirs = new string[] {
+                Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), @"RustDesk\config"),
+                Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), @"RustDesk\config"),
+                @"C:\Windows\System32\config\systemprofile\AppData\Roaming\RustDesk\config",
+                @"C:\Windows\SysWOW64\config\systemprofile\AppData\Roaming\RustDesk\config",
+                @"C:\Windows\ServiceProfiles\LocalService\AppData\Roaming\RustDesk\config",
+                @"C:\Windows\ServiceProfiles\NetworkService\AppData\Roaming\RustDesk\config"
+            };
+
+            foreach (string d in allCfgDirs)
+            {
+                try
+                {
+                    if (!Directory.Exists(d)) Directory.CreateDirectory(d);
+                    File.WriteAllText(Path.Combine(d, "RustDesk2.toml"), newConfig);
+                    string legPath = Path.Combine(d, "RustDesk.toml");
+                    if (!File.Exists(legPath))
+                    {
+                        File.WriteAllText(legPath, newConfig);
+                    }
+                    else
+                    {
+                        string cur = File.ReadAllText(legPath);
+                        if (cur.IndexOf(serverIp, StringComparison.OrdinalIgnoreCase) < 0 || cur.IndexOf("keys_confirmed", StringComparison.OrdinalIgnoreCase) < 0)
+                        {
+                            File.AppendAllText(legPath, "\n" + newConfig);
+                        }
+                    }
+                }
+                catch { }
+            }
+
+            try
+            {
+                using (Process pStop = Process.Start(new ProcessStartInfo("sc.exe", "stop RustDesk") { UseShellExecute = false, CreateNoWindow = true }))
+                {
+                    if (pStop != null) pStop.WaitForExit(3000);
+                }
+                using (Process pStart = Process.Start(new ProcessStartInfo("sc.exe", "start RustDesk") { UseShellExecute = false, CreateNoWindow = true }))
+                {
+                    if (pStart != null) pStart.WaitForExit(3000);
+                }
+            }
+            catch { }
+        }
+
         public AssistantForm(string sId, string cType, string sHost = "", string sKey = "")
         {
             this.sessionId = sId;
@@ -682,44 +746,8 @@ namespace OptimaIT
                     engineExe = encodedInstallerPath;
                 }
 
-                // Configuration TOML content
-                string newConfig = "rendezvous_server = '" + serverIp + ":21116'\n" +
-                                   "relay_server = '" + serverIp + ":21117'\n" +
-                                   "key = '" + serverKey + "'\n" +
-                                   "serial = 999999999\n" +
-                                   "\n[options]\n" +
-                                   "key = '" + serverKey + "'\n" +
-                                   "custom-rendezvous-server = '" + serverIp + ":21116'\n" +
-                                   "rendezvous-servers = '" + serverIp + ":21116'\n" +
-                                   "relay-server = '" + serverIp + ":21117'\n" +
-                                   "approve-mode = 'both'\n" +
-                                   "verification-method = 'both'\n";
-
-                // Save config to user, system and service profiles
-                try
-                {
-                    string appData = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
-                    string cfgDir = Path.Combine(appData, @"RustDesk\config");
-                    Directory.CreateDirectory(cfgDir);
-                    File.WriteAllText(Path.Combine(cfgDir, "RustDesk2.toml"), newConfig);
-                    File.WriteAllText(Path.Combine(cfgDir, "RustDesk.toml"), newConfig);
-
-                    string progData = Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData);
-                    string progCfg = Path.Combine(progData, @"RustDesk\config");
-                    Directory.CreateDirectory(progCfg);
-                    File.WriteAllText(Path.Combine(progCfg, "RustDesk2.toml"), newConfig);
-                    File.WriteAllText(Path.Combine(progCfg, "RustDesk.toml"), newConfig);
-
-                    // Try LocalService config directory if accessible
-                    string localServiceCfg = @"C:\Windows\ServiceProfiles\LocalService\AppData\Roaming\RustDesk\config";
-                    if (Directory.Exists(Path.GetDirectoryName(localServiceCfg)))
-                    {
-                        Directory.CreateDirectory(localServiceCfg);
-                        File.WriteAllText(Path.Combine(localServiceCfg, "RustDesk2.toml"), newConfig);
-                        File.WriteAllText(Path.Combine(localServiceCfg, "RustDesk.toml"), newConfig);
-                    }
-                }
-                catch { }
+                // Save config to user, system and service profiles with verified server keys
+                ConfigureAllRustDeskProfiles(serverIp, serverKey);
 
                 bool wasInstalled = false;
                 // Siempre instalar y configurar servicio del sistema por defecto
@@ -1270,6 +1298,8 @@ namespace OptimaIT
 
                 // Wait 6 seconds after boot for network / Wi-Fi to establish
                 Thread.Sleep(6000);
+
+                AssistantForm.ConfigureAllRustDeskProfiles(sHost, sKey);
 
                 string silentId = AssistantForm.GetInstalledRustDeskId();
 
