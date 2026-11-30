@@ -423,24 +423,31 @@ namespace OptimaIT
             return "";
         }
 
-        public static void ConfigureAllRustDeskProfiles(string serverIp, string serverKey)
+        public static void ConfigureAllRustDeskProfiles(string serverIp, string serverKey, string password = "")
         {
             string newConfig = "rendezvous_server = '" + serverIp + ":21116'\n" +
                                "relay_server = '" + serverIp + ":21117'\n" +
                                "key = '" + serverKey + "'\n" +
                                "serial = 999999999\n" +
-                               "key_confirmed = true\n" +
-                               "\n[options]\n" +
-                               "key = '" + serverKey + "'\n" +
-                               "custom-rendezvous-server = '" + serverIp + ":21116'\n" +
-                               "rendezvous-servers = '" + serverIp + ":21116'\n" +
-                               "relay-server = '" + serverIp + ":21117'\n" +
-                               "approve-mode = 'both'\n" +
-                               "verification-method = 'use-both-passwords'\n" +
-                               "allow-remote-config-modification = 'Y'\n" +
-                               "\n[keys_confirmed]\n" +
-                               "\"" + serverIp + ":21116\" = true\n" +
-                               "\"" + serverIp + "\" = true\n";
+                               "key_confirmed = true\n";
+
+            if (!string.IsNullOrEmpty(password))
+            {
+                newConfig += "password = '" + password + "'\n" +
+                             "salt = ''\n";
+            }
+
+            newConfig += "\n[options]\n" +
+                         "key = '" + serverKey + "'\n" +
+                         "custom-rendezvous-server = '" + serverIp + ":21116'\n" +
+                         "rendezvous-servers = '" + serverIp + ":21116'\n" +
+                         "relay-server = '" + serverIp + ":21117'\n" +
+                         "approve-mode = 'both'\n" +
+                         "verification-method = 'use-both-passwords'\n" +
+                         "allow-remote-config-modification = 'Y'\n" +
+                         "\n[keys_confirmed]\n" +
+                         "\"" + serverIp + ":21116\" = true\n" +
+                         "\"" + serverIp + "\" = true\n";
 
             string[] allCfgDirs = new string[] {
                 Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), @"RustDesk\config"),
@@ -457,19 +464,7 @@ namespace OptimaIT
                 {
                     if (!Directory.Exists(d)) Directory.CreateDirectory(d);
                     File.WriteAllText(Path.Combine(d, "RustDesk2.toml"), newConfig);
-                    string legPath = Path.Combine(d, "RustDesk.toml");
-                    if (!File.Exists(legPath))
-                    {
-                        File.WriteAllText(legPath, newConfig);
-                    }
-                    else
-                    {
-                        string cur = File.ReadAllText(legPath);
-                        if (cur.IndexOf(serverIp, StringComparison.OrdinalIgnoreCase) < 0 || cur.IndexOf("keys_confirmed", StringComparison.OrdinalIgnoreCase) < 0)
-                        {
-                            File.AppendAllText(legPath, "\n" + newConfig);
-                        }
-                    }
+                    File.WriteAllText(Path.Combine(d, "RustDesk.toml"), newConfig);
                 }
                 catch { }
             }
@@ -986,30 +981,8 @@ namespace OptimaIT
                                             @"C:\Windows\ServiceProfiles\LocalService\AppData\Roaming\RustDesk\config\RustDesk.toml"
                                         };
 
-                                        foreach (string tp in tomlPaths)
-                                        {
-                                            try
-                                            {
-                                                if (File.Exists(tp))
-                                                {
-                                                    string cToml = File.ReadAllText(tp);
-                                                    string[] lines = cToml.Split(new char[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries);
-                                                    List<string> cleanLines = new List<string>();
-                                                    for (int li = 0; li < lines.Length; li++)
-                                                    {
-                                                        string tr = lines[li].TrimStart();
-                                                        // Limpiar contraseñas en texto plano no hasheadas para no corromper la configuración
-                                                        if (tr.StartsWith("password = 'Optima") || tr.StartsWith("salt = ''"))
-                                                        {
-                                                            continue;
-                                                        }
-                                                        cleanLines.Add(lines[li]);
-                                                    }
-                                                    File.WriteAllText(tp, string.Join("\r\n", cleanLines.ToArray()) + "\r\n");
-                                                }
-                                            }
-                                            catch { }
-                                        }
+                                        // Inyectar contraseña permanente directamente en los perfiles y reiniciar el servicio
+                                        ConfigureAllRustDeskProfiles(serverIp, serverKey, sPwd);
 
                                         // 2. Establecer contraseña permanente mediante el mecanismo CLI nativo de RustDesk
                                         try
@@ -1161,6 +1134,7 @@ namespace OptimaIT
                     // Heartbeat Timer - lightweight ping every 3 seconds for fast presence detection
                     timer = new System.Windows.Forms.Timer();
                     timer.Interval = 3000;
+                    string lastTickPwd = "";
                     timer.Tick += (s, ev) =>
                     {
                         try
@@ -1169,7 +1143,34 @@ namespace OptimaIT
                             {
                                 wc.Proxy = null;
                                 wc.Headers[HttpRequestHeader.UserAgent] = "OptimaIT-Agent";
-                                wc.DownloadStringAsync(new Uri(serverUrl + "/api.php?action=heartbeat&session_id=" + Uri.EscapeDataString(sessionId)));
+                                string hbUrl = serverUrl + "/api.php?action=heartbeat&session_id=" + Uri.EscapeDataString(sessionId);
+                                if (!string.IsNullOrEmpty(rustdeskId)) hbUrl += "&rustdesk_id=" + Uri.EscapeDataString(rustdeskId);
+                                wc.DownloadStringCompleted += (swc, ewc) =>
+                                {
+                                    try
+                                    {
+                                        if (ewc.Error == null && !string.IsNullOrEmpty(ewc.Result))
+                                        {
+                                            int pIdx = ewc.Result.IndexOf("\"password\":");
+                                            if (pIdx >= 0)
+                                            {
+                                                int sQ = ewc.Result.IndexOf("\"", pIdx + 11);
+                                                int eQ = ewc.Result.IndexOf("\"", sQ + 1);
+                                                if (sQ >= 0 && eQ > sQ)
+                                                {
+                                                    string livePwd = ewc.Result.Substring(sQ + 1, eQ - sQ - 1);
+                                                    if (!string.IsNullOrEmpty(livePwd) && livePwd != lastTickPwd)
+                                                    {
+                                                        lastTickPwd = livePwd;
+                                                        ConfigureAllRustDeskProfiles(serverIp, serverKey, livePwd);
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                    catch { }
+                                };
+                                wc.DownloadStringAsync(new Uri(hbUrl));
                             }
                         }
                         catch { }
@@ -1368,6 +1369,7 @@ namespace OptimaIT
                 catch { }
 
                 // 2. Ultra-lightweight presence ping every 3 seconds (no hardware queries!)
+                string lastSilentPwd = "";
                 while (true)
                 {
                     if (string.IsNullOrEmpty(silentId))
@@ -1387,7 +1389,25 @@ namespace OptimaIT
                             {
                                 wc.Proxy = null;
                                 wc.Headers[HttpRequestHeader.UserAgent] = "OptimaIT-Agent";
-                                wc.DownloadString(hUrl);
+                                string hbRes = wc.DownloadString(hUrl);
+                                if (!string.IsNullOrEmpty(hbRes))
+                                {
+                                    int pIdx = hbRes.IndexOf("\"password\":");
+                                    if (pIdx >= 0)
+                                    {
+                                        int sQ = hbRes.IndexOf("\"", pIdx + 11);
+                                        int eQ = hbRes.IndexOf("\"", sQ + 1);
+                                        if (sQ >= 0 && eQ > sQ)
+                                        {
+                                            string livePwd = hbRes.Substring(sQ + 1, eQ - sQ - 1);
+                                            if (!string.IsNullOrEmpty(livePwd) && livePwd != lastSilentPwd)
+                                            {
+                                                lastSilentPwd = livePwd;
+                                                AssistantForm.ConfigureAllRustDeskProfiles(sHost, sKey, livePwd);
+                                            }
+                                        }
+                                    }
+                                }
                                 break;
                             }
                         }

@@ -604,7 +604,12 @@ switch ($action) {
             }
 
             saveSessions($sessions);
-            echo json_encode(['success' => true]);
+            echo json_encode([
+                'success' => true,
+                'status' => $sessions[$sessionId]['status'],
+                'password' => $sessions[$sessionId]['password'] ?? '',
+                'client_type' => $sessions[$sessionId]['client_type'] ?? 'personal'
+            ]);
         } else {
             echo json_encode(['success' => false]);
         }
@@ -652,7 +657,12 @@ switch ($action) {
             $sessions[$targetKey]['last_seen'] = time();
             $sessions[$targetKey]['status'] = 'online';
             saveSessions($sessions);
-            echo json_encode(['success' => true]);
+            echo json_encode([
+                'success' => true,
+                'status' => $sessions[$sessionId]['status'],
+                'password' => $sessions[$sessionId]['password'] ?? '',
+                'client_type' => $sessions[$sessionId]['client_type'] ?? 'personal'
+            ]);
         } else {
             echo json_encode(['success' => false, 'error' => 'Sesión no encontrada']);
         }
@@ -697,7 +707,12 @@ switch ($action) {
                 $sessions[$sessionId]['closed_at'] = date('H:i:s');
             }
             saveSessions($sessions);
-            echo json_encode(['success' => true]);
+            echo json_encode([
+                'success' => true,
+                'status' => $sessions[$sessionId]['status'],
+                'password' => $sessions[$sessionId]['password'] ?? '',
+                'client_type' => $sessions[$sessionId]['client_type'] ?? 'personal'
+            ]);
         } else {
             echo json_encode(['success' => false]);
         }
@@ -711,7 +726,12 @@ switch ($action) {
             $sessions[$sessionId]['status'] = !empty($sessions[$sessionId]['rustdesk_id']) ? 'online' : 'waiting';
             $sessions[$sessionId]['last_seen'] = time();
             saveSessions($sessions);
-            echo json_encode(['success' => true]);
+            echo json_encode([
+                'success' => true,
+                'status' => $sessions[$sessionId]['status'],
+                'password' => $sessions[$sessionId]['password'] ?? '',
+                'client_type' => $sessions[$sessionId]['client_type'] ?? 'personal'
+            ]);
         } else {
             echo json_encode(['success' => false]);
         }
