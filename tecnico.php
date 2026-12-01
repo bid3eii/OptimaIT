@@ -2924,7 +2924,7 @@ $relayHost = !empty($_SERVER['HTTP_HOST']) ? explode(':', $_SERVER['HTTP_HOST'])
         if (s.rustdesk_id) {
           if (isOnline) {
             connectBtn = `
-              <button onclick="connectSession('${s.rustdesk_id}')" class="btn-action connect" title="Conectar por RustDesk a ${s.rustdesk_id}">
+              <button onclick="connectSession('${s.rustdesk_id}')" class="btn-action connect" title="Conectar por OptimaIT a ${s.rustdesk_id}">
                 <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"></polygon></svg>
                 <span>Conectar</span>
               </button>
@@ -3220,7 +3220,7 @@ $relayHost = !empty($_SERVER['HTTP_HOST']) ? explode(':', $_SERVER['HTTP_HOST'])
 
       showToast(`⚡ Conectando con ${targetSession.client_name || id}...`);
 
-      let launchUrl = `rustdesk://${id}`;
+      let launchUrl = `optimait://${id}`;
       // Entrar automáticamente con la clave desatendida asignada al equipo (sin pedir contraseña ni confirmación en remoto)
       if (pwd && !forceInteractive) {
         launchUrl += `?password=${encodeURIComponent(pwd)}`;
@@ -3247,7 +3247,7 @@ $relayHost = !empty($_SERVER['HTTP_HOST']) ? explode(':', $_SERVER['HTTP_HOST'])
 
       titleElem.innerText = `Ficha Técnica: ${s.client_name}`;
       const pwdInfo = s.password ? ` • Clave Desatendida: ${s.password}` : '';
-      subElem.innerText = `Código: ${s.session_id} • ID RustDesk: ${s.rustdesk_id || 'Pendiente'}${pwdInfo}`;
+      subElem.innerText = `Código: ${s.session_id} • ID Remoto: ${s.rustdesk_id || 'Pendiente'}${pwdInfo}`;
 
       if (connBtn) {
         if (s.rustdesk_id) {

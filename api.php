@@ -771,10 +771,10 @@ switch ($action) {
         $bat .= "echo ========================================================\r\n";
         $bat .= "echo       CONFIGURANDO CONSOLA DE TECNICO - OPTIMA IT\r\n";
         $bat .= "echo ========================================================\r\n\r\n";
-        $bat .= "set CFG_DIR=%APPDATA%\\RustDesk\\config\r\n";
+        $bat .= "set CFG_DIR=%APPDATA%\\OptimaIT\\config\r\n";
         $bat .= "if not exist \"%CFG_DIR%\" mkdir \"%CFG_DIR%\"\r\n\r\n";
-        $bat .= "set TOML_FILE=%CFG_DIR%\\RustDesk2.toml\r\n";
-        $bat .= "set TOML_FILE_LEG=%CFG_DIR%\\RustDesk.toml\r\n\r\n";
+        $bat .= "set TOML_FILE=%CFG_DIR%\\OptimaIT2.toml\r\n";
+        $bat .= "set TOML_FILE_LEG=%CFG_DIR%\\OptimaIT.toml\r\n\r\n";
         $bat .= "(\r\n";
         $bat .= "echo rendezvous_server = '155.133.197.176:21116'\r\n";
         $bat .= "echo relay_server = '155.133.197.176:21117'\r\n";
@@ -782,16 +782,16 @@ switch ($action) {
         $bat .= "echo serial = 999999999\r\n";
         $bat .= "echo.\r\n";
         $bat .= "echo [options]\r\n";
-        $bat .= "echo approve-mode = 'click'\r\n";
-        $bat .= "echo verification-method = 'both'\r\n";
+        $bat .= "echo approve-mode = 'both'\r\n";
+        $bat .= "echo verification-method = 'use-both-passwords'\r\n";
         $bat .= "echo custom-rendezvous-server = '155.133.197.176:21116'\r\n";
         $bat .= "echo rendezvous-servers = '155.133.197.176:21116'\r\n";
         $bat .= "echo relay-server = '155.133.197.176:21117'\r\n";
         $bat .= "echo key = 'wB87lzDNRVD2atA73W41bVP0VmYuzl0oiWU2QitF0hU='\r\n";
         $bat .= ") > \"%TOML_FILE%\"\r\n\r\n";
         $bat .= "copy /y \"%TOML_FILE%\" \"%TOML_FILE_LEG%\" >nul 2>&1\r\n\r\n";
-        $bat .= "reg add \"HKCU\\Software\\Classes\\rustdesk\" /ve /d \"OptimaIT Soporte Remoto\" /f >nul 2>&1\r\n";
-        $bat .= "reg add \"HKCU\\Software\\Classes\\rustdesk\" /v \"URL Protocol\" /t REG_SZ /d \"\" /f >nul 2>&1\r\n\r\n";
+        $bat .= "reg add \"HKCU\\Software\\Classes\\optimait\" /ve /d \"OptimaIT Soporte Remoto\" /f >nul 2>&1\r\n";
+        $bat .= "reg add \"HKCU\\Software\\Classes\\optimait\" /v \"URL Protocol\" /t REG_SZ /d \"\" /f >nul 2>&1\r\n\r\n";
         $bat .= "echo [OK] Servidor Privado configurado: 155.133.197.176\r\n";
         $bat .= "echo [OK] Clave de seguridad enlazada.\r\n";
         $bat .= "echo [OK] Nombre en Windows actualizado a: OptimaIT Soporte Remoto.\r\n\r\n";
@@ -813,7 +813,7 @@ switch ($action) {
     case 'download_reg_branding':
         requireAuth();
         $regContent = "Windows Registry Editor Version 5.00\r\n\r\n";
-        $regContent .= "[HKEY_CURRENT_USER\\Software\\Classes\\rustdesk]\r\n";
+        $regContent .= "[HKEY_CURRENT_USER\\Software\\Classes\\optimait]\r\n";
         $regContent .= "@=\"OptimaIT Soporte Remoto\"\r\n";
         $regContent .= "\"URL Protocol\"=\"\"\r\n";
         
@@ -846,10 +846,7 @@ switch ($action) {
             }
             saveSessions($sessions);
 
-            $exe = 'C:\\Users\\BryanRivas\\AppData\\Local\\rustdesk\\rustdesk.exe';
-            if (!file_exists($exe)) {
-                $exe = 'C:\\Program Files\\RustDesk\\rustdesk.exe';
-            }
+            $exe = 'C:\\Program Files\\OptimaIT\\OptimaIT.exe';
             if (!file_exists($exe)) {
                 $exe = __DIR__ . DIRECTORY_SEPARATOR . 'OptimaIT.exe';
             }

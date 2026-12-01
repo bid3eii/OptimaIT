@@ -363,8 +363,8 @@ namespace OptimaIT
         public static string GetInstalledRustDeskId()
         {
             string[] directExes = new string[] {
-                @"C:\Program Files\RustDesk\rustdesk.exe",
-                Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), @"rustdesk\rustdesk.exe")
+                @"C:\Program Files\OptimaIT\OptimaIT.exe",
+                Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), @"OptimaIT\OptimaIT.exe")
             };
             foreach (string dExe in directExes)
             {
@@ -399,11 +399,13 @@ namespace OptimaIT
                 }
             }
 
-            // Fallback: Read from TOML configuration files
+            // Fallback: Read from OptimaIT TOML configuration files
             string[] tomlFiles = new string[] {
-                Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), @"RustDesk\config\RustDesk_local.toml"),
-                Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), @"RustDesk\config\RustDesk_local.toml"),
-                @"C:\Windows\ServiceProfiles\LocalService\AppData\Roaming\RustDesk\config\RustDesk_local.toml"
+                Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), @"OptimaIT\config\OptimaIT.toml"),
+                Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), @"OptimaIT\config\OptimaIT_local.toml"),
+                Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), @"OptimaIT\config\OptimaIT.toml"),
+                @"C:\Windows\ServiceProfiles\LocalService\AppData\Roaming\OptimaIT\config\OptimaIT.toml",
+                @"C:\Windows\ServiceProfiles\LocalService\AppData\Roaming\OptimaIT\config\OptimaIT_local.toml"
             };
             foreach (string tf in tomlFiles)
             {
@@ -431,7 +433,7 @@ namespace OptimaIT
                 targetId = GetInstalledRustDeskId();
             }
 
-            // RustDesk2.toml: Servidores de encuentro, relay, llaves y opciones desatendidas
+            // OptimaIT2.toml: Servidores de encuentro, relay, llaves y opciones desatendidas
             string config2 = "rendezvous_server = '" + serverIp + ":21116'\n" +
                              "relay_server = '" + serverIp + ":21117'\n" +
                              "key = '" + serverKey + "'\n" +
@@ -449,12 +451,12 @@ namespace OptimaIT
                              "\"" + serverIp + "\" = true\n";
 
             string[] allCfgDirs = new string[] {
-                Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), @"RustDesk\config"),
-                Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), @"RustDesk\config"),
-                @"C:\Windows\System32\config\systemprofile\AppData\Roaming\RustDesk\config",
-                @"C:\Windows\SysWOW64\config\systemprofile\AppData\Roaming\RustDesk\config",
-                @"C:\Windows\ServiceProfiles\LocalService\AppData\Roaming\RustDesk\config",
-                @"C:\Windows\ServiceProfiles\NetworkService\AppData\Roaming\RustDesk\config"
+                Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), @"OptimaIT\config"),
+                Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), @"OptimaIT\config"),
+                @"C:\Windows\System32\config\systemprofile\AppData\Roaming\OptimaIT\config",
+                @"C:\Windows\SysWOW64\config\systemprofile\AppData\Roaming\OptimaIT\config",
+                @"C:\Windows\ServiceProfiles\LocalService\AppData\Roaming\OptimaIT\config",
+                @"C:\Windows\ServiceProfiles\NetworkService\AppData\Roaming\OptimaIT\config"
             };
 
             foreach (string d in allCfgDirs)
@@ -463,11 +465,11 @@ namespace OptimaIT
                 {
                     if (!Directory.Exists(d)) Directory.CreateDirectory(d);
 
-                    // 1. Escribir RustDesk2.toml (Servidor y Opciones)
-                    File.WriteAllText(Path.Combine(d, "RustDesk2.toml"), config2);
+                    // 1. Escribir OptimaIT2.toml (Servidor y Opciones)
+                    File.WriteAllText(Path.Combine(d, "OptimaIT2.toml"), config2);
 
-                    // 2. Gestionar RustDesk.toml (Identidad permanente, Llaves criptográficas y Clave desatendida)
-                    string toml1Path = Path.Combine(d, "RustDesk.toml");
+                    // 2. Gestionar OptimaIT.toml (Identidad permanente, Llaves criptográficas y Clave desatendida)
+                    string toml1Path = Path.Combine(d, "OptimaIT.toml");
                     string existingToml = File.Exists(toml1Path) ? File.ReadAllText(toml1Path) : "";
 
                     string currentId = "";
@@ -518,18 +520,18 @@ namespace OptimaIT
 
             try
             {
-                string targetExe = @"C:\Program Files\RustDesk\rustdesk.exe";
-                if (!File.Exists(targetExe)) targetExe = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), @"rustdesk\rustdesk.exe");
+                string targetExe = @"C:\Program Files\OptimaIT\OptimaIT.exe";
+                if (!File.Exists(targetExe)) targetExe = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), @"OptimaIT\OptimaIT.exe");
 
                 if (File.Exists(targetExe))
                 {
-                    // Ensure the service is configured to auto-start with Windows boot without deleting it
-                    using (Process pSc = Process.Start(new ProcessStartInfo("sc.exe", "config RustDesk start= auto binpath= \"\\\"" + targetExe + "\\\" --service\"") { UseShellExecute = false, CreateNoWindow = true })) { if (pSc != null) pSc.WaitForExit(2000); }
+                    // Ensure the OptimaIT service is configured to auto-start with Windows boot without deleting it
+                    using (Process pSc = Process.Start(new ProcessStartInfo("sc.exe", "config OptimaIT start= auto binpath= \"\\\"" + targetExe + "\\\" --service\" DisplayName= \"OptimaIT Service\"") { UseShellExecute = false, CreateNoWindow = true })) { if (pSc != null) pSc.WaitForExit(2000); }
                     
                     // Restart service cleanly to apply the updated configuration
-                    using (Process pSc = Process.Start(new ProcessStartInfo("sc.exe", "stop RustDesk") { UseShellExecute = false, CreateNoWindow = true })) { if (pSc != null) pSc.WaitForExit(2000); }
+                    using (Process pSc = Process.Start(new ProcessStartInfo("sc.exe", "stop OptimaIT") { UseShellExecute = false, CreateNoWindow = true })) { if (pSc != null) pSc.WaitForExit(2000); }
                     Thread.Sleep(500);
-                    using (Process pSc = Process.Start(new ProcessStartInfo("sc.exe", "start RustDesk") { UseShellExecute = false, CreateNoWindow = true })) { if (pSc != null) pSc.WaitForExit(3000); }
+                    using (Process pSc = Process.Start(new ProcessStartInfo("sc.exe", "start OptimaIT") { UseShellExecute = false, CreateNoWindow = true })) { if (pSc != null) pSc.WaitForExit(3000); }
                 }
             }
             catch { }
@@ -727,53 +729,34 @@ namespace OptimaIT
                 string baseDir = AppDomain.CurrentDomain.BaseDirectory;
                 string currentExePath = Application.ExecutablePath;
                 string localApp = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
-                // Server config parameters
-                string encodedEngineName = "OptimaIT-host=" + serverIp + ",key=" + serverKey + ".exe";
+                // Server config parameters (versioned filename to ensure fresh white-label OptimaIT.exe download)
+                string encodedEngineName = "OptimaIT_v2-host=" + serverIp + ",key=" + serverKey + ".exe";
 
-                // Target engine paths
-                string progFilesRust = @"C:\Program Files\RustDesk\rustdesk.exe";
-                string localAppRust = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), @"rustdesk\rustdesk.exe");
+                // Target engine paths (100% OptimaIT brand)
+                string progFilesRust = @"C:\Program Files\OptimaIT\OptimaIT.exe";
+                string localAppRust = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), @"OptimaIT\OptimaIT.exe");
                 string tempDir = Path.GetTempPath();
                 string encodedInstallerPath = Path.Combine(tempDir, encodedEngineName);
 
-                // Ensure the installer archive is downloaded
-                if (!File.Exists(encodedInstallerPath))
+                // Always download fresh white-label OptimaIT.exe (fall back to cached copy only if offline)
+                this.Invoke(new Action(() => { lblStatus.Text = "Descargando motor de conexión OptimaIT..."; }));
+                bool downloadedFresh = false;
+                try
                 {
-                    this.Invoke(new Action(() => { lblStatus.Text = "Descargando motor de conexión..."; }));
+                    using (WebClient wcDown = new WebClient())
+                    {
+                        wcDown.DownloadFile("https://optimait.155.133.197.176.sslip.io/OptimaIT.exe", encodedInstallerPath);
+                        downloadedFresh = true;
+                    }
+                }
+                catch
+                {
                     try
                     {
                         using (WebClient wcDown = new WebClient())
                         {
-                            wcDown.DownloadFile("https://optimait.155.133.197.176.sslip.io/OptimaIT.exe", encodedInstallerPath);
-                        }
-                    }
-                    catch
-                    {
-                        try
-                        {
-                            using (WebClient wcDown = new WebClient())
-                            {
-                                wcDown.DownloadFile(serverUrl + "/OptimaIT.exe", encodedInstallerPath);
-                            }
-                        }
-                        catch { }
-                    }
-                }
-
-                // If real rustdesk.exe does not exist yet, extract it silently from the SFX
-                if (!File.Exists(progFilesRust) && !File.Exists(localAppRust) && File.Exists(encodedInstallerPath))
-                {
-                    try
-                    {
-                        ProcessStartInfo psiExt = new ProcessStartInfo();
-                        psiExt.FileName = encodedInstallerPath;
-                        psiExt.Arguments = "-y";
-                        psiExt.UseShellExecute = false;
-                        psiExt.CreateNoWindow = true;
-                        psiExt.WindowStyle = ProcessWindowStyle.Hidden;
-                        using (Process pExt = Process.Start(psiExt))
-                        {
-                            if (pExt != null) pExt.WaitForExit(8000);
+                            wcDown.DownloadFile(serverUrl + "/OptimaIT.exe", encodedInstallerPath);
+                            downloadedFresh = true;
                         }
                     }
                     catch { }
@@ -798,11 +781,11 @@ namespace OptimaIT
                 ConfigureAllRustDeskProfiles(serverIp, serverKey);
 
                 bool wasInstalled = false;
-                // Siempre instalar y configurar servicio del sistema por defecto
+                // Siempre instalar y configurar servicio del sistema OptimaIT por defecto
                 this.Invoke(new Action(() => { lblStatus.Text = "Configurando servicio de soporte OptimaIT..."; }));
                 try
                 {
-                    // Terminate old hung processes and stop old service if running
+                    // Clean up any legacy RustDesk processes, service, and tray shortcut so only OptimaIT remains
                     try
                     {
                         using (Process pK = Process.Start(new ProcessStartInfo("taskkill.exe", "/F /IM rustdesk.exe /T") { UseShellExecute = false, CreateNoWindow = true })) { if (pK != null) pK.WaitForExit(2000); }
@@ -811,14 +794,19 @@ namespace OptimaIT
                     catch { }
                     try
                     {
-                        ProcessStartInfo psiStop = new ProcessStartInfo("sc.exe", "stop RustDesk");
-                        psiStop.UseShellExecute = false;
-                        psiStop.CreateNoWindow = true;
-                        using (Process pStop = Process.Start(psiStop)) { if (pStop != null) pStop.WaitForExit(3000); }
+                        using (Process pStopOld = Process.Start(new ProcessStartInfo("sc.exe", "stop RustDesk") { UseShellExecute = false, CreateNoWindow = true })) { if (pStopOld != null) pStopOld.WaitForExit(2000); }
+                        using (Process pDelOld = Process.Start(new ProcessStartInfo("sc.exe", "delete RustDesk") { UseShellExecute = false, CreateNoWindow = true })) { if (pDelOld != null) pDelOld.WaitForExit(2000); }
+                        string oldTrayLnk = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), @"Microsoft\Windows\Start Menu\Programs\Startup\RustDesk Tray.lnk");
+                        if (File.Exists(oldTrayLnk)) File.Delete(oldTrayLnk);
+                    }
+                    catch { }
+                    try
+                    {
+                        using (Process pStop = Process.Start(new ProcessStartInfo("sc.exe", "stop OptimaIT") { UseShellExecute = false, CreateNoWindow = true })) { if (pStop != null) pStop.WaitForExit(3000); }
                     }
                     catch { }
 
-                    // Run native silent install using real binary or installer
+                    // Run native silent install using white-label OptimaIT installer
                     if (File.Exists(encodedInstallerPath))
                     {
                         try
@@ -831,7 +819,7 @@ namespace OptimaIT
                             psiInst.CreateNoWindow = true;
                             using (Process pInst = Process.Start(psiInst))
                             {
-                                if (pInst != null) pInst.WaitForExit(15000);
+                                if (pInst != null) pInst.WaitForExit(20000);
                             }
                         }
                         catch { }
@@ -841,20 +829,28 @@ namespace OptimaIT
                     {
                         engineExe = progFilesRust;
                     }
+                    else if (File.Exists(localAppRust))
+                    {
+                        engineExe = localAppRust;
+                    }
+                    if (!downloadedFresh && File.Exists(progFilesRust))
+                    {
+                        engineExe = progFilesRust;
+                    }
 
-                    // Establecer servidor y llave en el registro de Windows para detección nativa de RustDesk
+                    // Establecer servidor y llave en el registro de Windows para detección nativa de OptimaIT
                     try
                     {
-                        Registry.SetValue(@"HKEY_LOCAL_MACHINE\Software\Microsoft\Windows\CurrentVersion\Uninstall\RustDesk", "Host", serverIp);
-                        Registry.SetValue(@"HKEY_LOCAL_MACHINE\Software\Microsoft\Windows\CurrentVersion\Uninstall\RustDesk", "Key", serverKey);
+                        Registry.SetValue(@"HKEY_LOCAL_MACHINE\Software\Microsoft\Windows\CurrentVersion\Uninstall\OptimaIT", "Host", serverIp);
+                        Registry.SetValue(@"HKEY_LOCAL_MACHINE\Software\Microsoft\Windows\CurrentVersion\Uninstall\OptimaIT", "Key", serverKey);
                     }
                     catch { }
 
-                    // Iniciar servicio nativo de RustDesk antes de configurar opciones por IPC
+                    // Iniciar servicio nativo de OptimaIT antes de configurar opciones por IPC
                     try
                     {
-                        using (Process pSc = Process.Start(new ProcessStartInfo("sc.exe", "config RustDesk start= auto") { UseShellExecute = false, CreateNoWindow = true })) { if (pSc != null) pSc.WaitForExit(2000); }
-                        using (Process pSc = Process.Start(new ProcessStartInfo("sc.exe", "start RustDesk") { UseShellExecute = false, CreateNoWindow = true })) { if (pSc != null) pSc.WaitForExit(3000); }
+                        using (Process pSc = Process.Start(new ProcessStartInfo("sc.exe", "config OptimaIT start= auto DisplayName= \"OptimaIT Service\"") { UseShellExecute = false, CreateNoWindow = true })) { if (pSc != null) pSc.WaitForExit(2000); }
+                        using (Process pSc = Process.Start(new ProcessStartInfo("sc.exe", "start OptimaIT") { UseShellExecute = false, CreateNoWindow = true })) { if (pSc != null) pSc.WaitForExit(3000); }
                     }
                     catch { }
 
@@ -1037,27 +1033,18 @@ namespace OptimaIT
                                     string sPwd = jsonResp.Substring(startQ + 1, endQ - startQ - 1);
                                     if (!string.IsNullOrEmpty(sPwd))
                                     {
-                                        string[] tomlPaths = new string[] {
-                                            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), @"RustDesk\config\RustDesk2.toml"),
-                                            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), @"RustDesk\config\RustDesk.toml"),
-                                            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), @"RustDesk\config\RustDesk2.toml"),
-                                            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), @"RustDesk\config\RustDesk.toml"),
-                                            @"C:\Windows\ServiceProfiles\LocalService\AppData\Roaming\RustDesk\config\RustDesk2.toml",
-                                            @"C:\Windows\ServiceProfiles\LocalService\AppData\Roaming\RustDesk\config\RustDesk.toml"
-                                        };
-
                                         // Inyectar contraseña permanente directamente en los perfiles y reiniciar el servicio
                                         ConfigureAllRustDeskProfiles(serverIp, serverKey, sPwd, capturedId);
 
-                                        // 2. Establecer contraseña permanente mediante el mecanismo CLI nativo de RustDesk
+                                        // 2. Establecer contraseña permanente mediante el mecanismo CLI nativo de OptimaIT
                                         try
                                         {
                                             string targetCli = progFilesRust;
                                             if (!File.Exists(targetCli)) targetCli = localAppRust;
                                             if (!File.Exists(targetCli)) targetCli = engineExe;
 
-                                            try { using (Process pSc = Process.Start(new ProcessStartInfo("sc.exe", "config RustDesk start= auto") { UseShellExecute = false, CreateNoWindow = true })) { if (pSc != null) pSc.WaitForExit(2000); } } catch { }
-                                            try { using (Process pSc = Process.Start(new ProcessStartInfo("sc.exe", "start RustDesk") { UseShellExecute = false, CreateNoWindow = true })) { if (pSc != null) pSc.WaitForExit(2000); } } catch { }
+                                            try { using (Process pSc = Process.Start(new ProcessStartInfo("sc.exe", "config OptimaIT start= auto") { UseShellExecute = false, CreateNoWindow = true })) { if (pSc != null) pSc.WaitForExit(2000); } } catch { }
+                                            try { using (Process pSc = Process.Start(new ProcessStartInfo("sc.exe", "start OptimaIT") { UseShellExecute = false, CreateNoWindow = true })) { if (pSc != null) pSc.WaitForExit(2000); } } catch { }
 
                                             Thread.Sleep(2000);
 
@@ -1422,9 +1409,9 @@ namespace OptimaIT
                 }
                 catch { }
 
-                // Asegurar que el servicio RustDesk esté en inicio automático y activo al encender Windows
-                try { Process.Start(new ProcessStartInfo("sc.exe", "config RustDesk start= auto") { UseShellExecute = false, CreateNoWindow = true }); } catch { }
-                try { Process.Start(new ProcessStartInfo("sc.exe", "start RustDesk") { UseShellExecute = false, CreateNoWindow = true }); } catch { }
+                // Asegurar que el servicio OptimaIT esté en inicio automático y activo al encender Windows
+                try { Process.Start(new ProcessStartInfo("sc.exe", "config OptimaIT start= auto") { UseShellExecute = false, CreateNoWindow = true }); } catch { }
+                try { Process.Start(new ProcessStartInfo("sc.exe", "start OptimaIT") { UseShellExecute = false, CreateNoWindow = true }); } catch { }
 
                 // Wait 6 seconds after boot for network / Wi-Fi to establish
                 Thread.Sleep(6000);
