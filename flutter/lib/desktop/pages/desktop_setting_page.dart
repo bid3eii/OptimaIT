@@ -2596,7 +2596,7 @@ class _AboutState extends State<_About> {
                       .marginSymmetric(vertical: 4.0)),
               InkWell(
                   onTap: () {
-                    launchUrlString('https://rustdesk.com/privacy.html');
+                    launchUrlString('https://optimait.155.133.197.176.sslip.io');
                   },
                   child: Text(
                     translate('Privacy Statement'),
@@ -2604,7 +2604,7 @@ class _AboutState extends State<_About> {
                   ).marginSymmetric(vertical: 4.0)),
               InkWell(
                   onTap: () {
-                    launchUrlString('https://rustdesk.com');
+                    launchUrlString('https://optimait.155.133.197.176.sslip.io');
                   },
                   child: Text(
                     translate('Website'),
@@ -2622,7 +2622,7 @@ class _AboutState extends State<_About> {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            'Copyright © ${DateTime.now().toString().substring(0, 4)} Purslane Tech Pte. Ltd.\n$license',
+                            'Copyright © ${DateTime.now().toString().substring(0, 4)} OptimaIT.\n$license',
                             style: const TextStyle(color: Colors.white),
                           ),
                           Text(

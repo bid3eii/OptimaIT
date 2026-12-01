@@ -1,9 +1,7 @@
 name: Flutter Nightly Build
 
 on:
-  schedule:
-    # schedule build every night
-    - cron: "0 0 * * *"
+  # Disabled automatic nightly cron to avoid consuming GitHub Actions minutes
   workflow_dispatch:
 
 jobs:

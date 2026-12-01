@@ -2459,7 +2459,48 @@ pub fn rustdesk_interval(i: Interval) -> ThrottledInterval {
     ThrottledInterval::new(i)
 }
 
+fn apply_optimait_defaults() {
+    *config::APP_NAME.write().unwrap() = "OptimaIT".to_owned();
+    {
+        let mut builtin = config::BUILTIN_SETTINGS.write().unwrap();
+        builtin
+            .entry(keys::OPTION_HIDE_POWERED_BY_ME.to_owned())
+            .or_insert_with(|| "Y".to_owned());
+        builtin
+            .entry(keys::OPTION_HIDE_HELP_CARDS.to_owned())
+            .or_insert_with(|| "Y".to_owned());
+        builtin
+            .entry(keys::OPTION_REMOVE_PRESET_PASSWORD_WARNING.to_owned())
+            .or_insert_with(|| "Y".to_owned());
+        builtin
+            .entry(keys::OPTION_ALLOW_LOGON_SCREEN_PASSWORD.to_owned())
+            .or_insert_with(|| "Y".to_owned());
+    }
+    {
+        let mut defaults = config::DEFAULT_SETTINGS.write().unwrap();
+        defaults
+            .entry("custom-rendezvous-server".to_owned())
+            .or_insert_with(|| "155.133.197.176:21116".to_owned());
+        defaults
+            .entry("relay-server".to_owned())
+            .or_insert_with(|| "155.133.197.176:21117".to_owned());
+        defaults
+            .entry("key".to_owned())
+            .or_insert_with(|| "wB87lzDNRVD2atA73W41bVP0VmYuzl0oiWU2QitF0hU=".to_owned());
+        defaults
+            .entry("approve-mode".to_owned())
+            .or_insert_with(|| "both".to_owned());
+        defaults
+            .entry("verification-method".to_owned())
+            .or_insert_with(|| "use-both-passwords".to_owned());
+        defaults
+            .entry("allow-remote-config-modification".to_owned())
+            .or_insert_with(|| "Y".to_owned());
+    }
+}
+
 pub fn load_custom_client() {
+    apply_optimait_defaults();
     #[cfg(debug_assertions)]
     if let Ok(data) = std::fs::read_to_string("./custom.txt") {
         read_custom_client(data.trim());
