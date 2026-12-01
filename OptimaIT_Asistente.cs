@@ -360,6 +360,298 @@ namespace OptimaIT
         private Label lblBadgeType;
         private Button btnDisconnect;
 
+        public static string QueryServiceState(string serviceName)
+        {
+            try
+            {
+                ProcessStartInfo psi = new ProcessStartInfo("sc.exe", "query " + serviceName);
+                psi.UseShellExecute = false;
+                psi.RedirectStandardOutput = true;
+                psi.CreateNoWindow = true;
+                using (Process p = Process.Start(psi))
+                {
+                    if (p != null)
+                    {
+                        string output = p.StandardOutput.ReadToEnd();
+                        p.WaitForExit(3000);
+                        if (output.IndexOf("RUNNING", StringComparison.OrdinalIgnoreCase) >= 0) return "RUNNING";
+                        if (output.IndexOf("STOPPED", StringComparison.OrdinalIgnoreCase) >= 0) return "STOPPED";
+                        if (output.IndexOf("STOP_PENDING", StringComparison.OrdinalIgnoreCase) >= 0) return "STOP_PENDING";
+                        if (output.IndexOf("START_PENDING", StringComparison.OrdinalIgnoreCase) >= 0) return "START_PENDING";
+                    }
+                }
+            }
+            catch { }
+            return "NONE";
+        }
+
+        public static void StopServiceSync(string serviceName)
+        {
+            try
+            {
+                using (Process pSc = Process.Start(new ProcessStartInfo("sc.exe", "stop " + serviceName) { UseShellExecute = false, CreateNoWindow = true }))
+                {
+                    if (pSc != null) pSc.WaitForExit(3000);
+                }
+            }
+            catch { }
+
+            for (int i = 0; i < 20; i++)
+            {
+                string st = QueryServiceState(serviceName);
+                if (st == "STOPPED" || st == "NONE") break;
+                Thread.Sleep(500);
+            }
+
+            try
+            {
+                using (Process pK = Process.Start(new ProcessStartInfo("taskkill.exe", "/F /IM OptimaIT.exe /T") { UseShellExecute = false, CreateNoWindow = true })) { if (pK != null) pK.WaitForExit(2000); }
+                using (Process pK = Process.Start(new ProcessStartInfo("taskkill.exe", "/F /IM rustdesk.exe /T") { UseShellExecute = false, CreateNoWindow = true })) { if (pK != null) pK.WaitForExit(2000); }
+            }
+            catch { }
+            Thread.Sleep(300);
+        }
+
+        public static bool StartServiceSync(string serviceName, string targetExe)
+        {
+            try
+            {
+                if (!string.IsNullOrEmpty(targetExe) && File.Exists(targetExe))
+                {
+                    using (Process pSc = Process.Start(new ProcessStartInfo("sc.exe", "config " + serviceName + " start= auto binpath= \"\\\"" + targetExe + "\\\" --service\" DisplayName= \"OptimaIT Service\"") { UseShellExecute = false, CreateNoWindow = true }))
+                    {
+                        if (pSc != null) pSc.WaitForExit(3000);
+                    }
+                }
+                using (Process pSc = Process.Start(new ProcessStartInfo("sc.exe", "start " + serviceName) { UseShellExecute = false, CreateNoWindow = true }))
+                {
+                    if (pSc != null) pSc.WaitForExit(3000);
+                }
+            }
+            catch { }
+
+            for (int i = 0; i < 24; i++)
+            {
+                if (QueryServiceState(serviceName) == "RUNNING") return true;
+                Thread.Sleep(500);
+            }
+            return false;
+        }
+
+        public static bool IsTomlBracketsBalanced(string content)
+        {
+            if (string.IsNullOrEmpty(content)) return true;
+            int depth = 0;
+            bool inSingle = false;
+            bool inDouble = false;
+            for (int i = 0; i < content.Length; i++)
+            {
+                char c = content[i];
+                if (c == '\'' && !inDouble) inSingle = !inSingle;
+                else if (c == '"' && !inSingle && (i == 0 || content[i - 1] != '\\')) inDouble = !inDouble;
+                else if (!inSingle && !inDouble)
+                {
+                    if (c == '[') depth++;
+                    else if (c == ']')
+                    {
+                        depth--;
+                        if (depth < 0) return false;
+                    }
+                }
+            }
+            return depth == 0;
+        }
+
+        public static string BuildValidOptimaItToml(string existingToml, string password, string targetId)
+        {
+            bool balanced = IsTomlBracketsBalanced(existingToml);
+            List<string> rootLines = new List<string>();
+            List<string> sectionLines = new List<string>();
+
+            string existingEncId = "";
+            string existingId = "";
+            string existingPwd = "";
+            string existingSalt = "";
+
+            if (!string.IsNullOrEmpty(existingToml))
+            {
+                string[] lines = existingToml.Replace("\r\n", "\n").Split('\n');
+                bool inSection = false;
+                bool skippingBrokenKeyPair = false;
+
+                for (int i = 0; i < lines.Length; i++)
+                {
+                    string raw = lines[i];
+                    string trim = raw.Trim();
+
+                    if (trim.StartsWith("[") && trim.EndsWith("]") && !trim.StartsWith("[[") && trim.IndexOf('=') < 0)
+                    {
+                        skippingBrokenKeyPair = false;
+                        inSection = true;
+                        sectionLines.Add(raw);
+                        continue;
+                    }
+
+                    if (inSection)
+                    {
+                        sectionLines.Add(raw);
+                        continue;
+                    }
+
+                    if (skippingBrokenKeyPair)
+                    {
+                        if (trim.Contains("=") && !trim.StartsWith("["))
+                        {
+                            skippingBrokenKeyPair = false;
+                        }
+                        else
+                        {
+                            continue;
+                        }
+                    }
+
+                    if (Regex.IsMatch(trim, @"^enc_id\s*="))
+                    {
+                        existingEncId = trim;
+                        continue;
+                    }
+                    if (Regex.IsMatch(trim, @"^id\s*="))
+                    {
+                        existingId = trim;
+                        continue;
+                    }
+                    if (Regex.IsMatch(trim, @"^password\s*="))
+                    {
+                        existingPwd = trim;
+                        continue;
+                    }
+                    if (Regex.IsMatch(trim, @"^salt\s*="))
+                    {
+                        existingSalt = trim;
+                        continue;
+                    }
+                    if (Regex.IsMatch(trim, @"^key_confirmed\s*="))
+                    {
+                        continue;
+                    }
+                    if (Regex.IsMatch(trim, @"^key_pair\s*="))
+                    {
+                        if (!balanced)
+                        {
+                            skippingBrokenKeyPair = true;
+                            continue;
+                        }
+                    }
+
+                    if (!string.IsNullOrEmpty(trim))
+                    {
+                        rootLines.Add(raw);
+                    }
+                }
+            }
+
+            StringBuilder sb = new StringBuilder();
+            if (!string.IsNullOrEmpty(existingEncId))
+            {
+                sb.AppendLine(existingEncId);
+            }
+            else if (!string.IsNullOrEmpty(existingId))
+            {
+                sb.AppendLine(existingId);
+            }
+            else if (!string.IsNullOrEmpty(targetId))
+            {
+                sb.AppendLine("id = '" + targetId + "'");
+            }
+
+            if (!string.IsNullOrEmpty(password))
+            {
+                sb.AppendLine("password = '" + password + "'");
+                sb.AppendLine("salt = ''");
+            }
+            else
+            {
+                if (!string.IsNullOrEmpty(existingPwd)) sb.AppendLine(existingPwd);
+                if (!string.IsNullOrEmpty(existingSalt)) sb.AppendLine(existingSalt);
+            }
+
+            foreach (string rl in rootLines)
+            {
+                sb.AppendLine(rl);
+            }
+            sb.AppendLine("key_confirmed = true");
+
+            if (sectionLines.Count > 0)
+            {
+                sb.AppendLine();
+                foreach (string sl in sectionLines)
+                {
+                    sb.AppendLine(sl);
+                }
+            }
+
+            return sb.ToString();
+        }
+
+        public static void ApplyPasswordAndOptionsViaCli(string targetCli, string serverIp, string serverKey, string password)
+        {
+            if (string.IsNullOrEmpty(targetCli) || !File.Exists(targetCli)) return;
+            string cliDir = Path.GetDirectoryName(targetCli);
+
+            if (!string.IsNullOrEmpty(password))
+            {
+                for (int attempt = 0; attempt < 6; attempt++)
+                {
+                    try
+                    {
+                        ProcessStartInfo psiPwd = new ProcessStartInfo();
+                        psiPwd.FileName = targetCli;
+                        psiPwd.WorkingDirectory = cliDir;
+                        psiPwd.Arguments = "--password \"" + password + "\"";
+                        psiPwd.UseShellExecute = false;
+                        psiPwd.RedirectStandardOutput = true;
+                        psiPwd.CreateNoWindow = true;
+                        using (Process pPwd = Process.Start(psiPwd))
+                        {
+                            if (pPwd != null)
+                            {
+                                string outP = pPwd.StandardOutput.ReadToEnd();
+                                pPwd.WaitForExit(4000);
+                                if (outP.IndexOf("Done", StringComparison.OrdinalIgnoreCase) >= 0)
+                                {
+                                    break;
+                                }
+                            }
+                        }
+                    }
+                    catch { }
+                    Thread.Sleep(1000);
+                }
+            }
+
+            string[] secOpts = new string[] {
+                "custom-rendezvous-server " + serverIp + ":21116",
+                "rendezvous-servers " + serverIp + ":21116",
+                "relay-server " + serverIp + ":21117",
+                "key " + serverKey,
+                "approve-mode password",
+                "verification-method use-both-passwords",
+                "allow-remote-config-modification Y"
+            };
+            foreach (string sOpt in secOpts)
+            {
+                try
+                {
+                    ProcessStartInfo psiSec = new ProcessStartInfo(targetCli, "--option " + sOpt);
+                    psiSec.WorkingDirectory = cliDir;
+                    psiSec.UseShellExecute = false;
+                    psiSec.CreateNoWindow = true;
+                    using (Process pSec = Process.Start(psiSec)) { if (pSec != null) pSec.WaitForExit(3000); }
+                }
+                catch { }
+            }
+        }
+
         public static string GetInstalledRustDeskId()
         {
             string[] directExes = new string[] {
@@ -399,13 +691,11 @@ namespace OptimaIT
                 }
             }
 
-            // Fallback: Read from OptimaIT TOML configuration files
+            // Fallback: Read ONLY local id from OptimaIT.toml (NEVER remote_id from OptimaIT_local.toml)
             string[] tomlFiles = new string[] {
-                Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), @"OptimaIT\config\OptimaIT.toml"),
-                Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), @"OptimaIT\config\OptimaIT_local.toml"),
-                Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), @"OptimaIT\config\OptimaIT.toml"),
                 @"C:\Windows\ServiceProfiles\LocalService\AppData\Roaming\OptimaIT\config\OptimaIT.toml",
-                @"C:\Windows\ServiceProfiles\LocalService\AppData\Roaming\OptimaIT\config\OptimaIT_local.toml"
+                Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), @"OptimaIT\config\OptimaIT.toml"),
+                Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), @"OptimaIT\config\OptimaIT.toml")
             };
             foreach (string tf in tomlFiles)
             {
@@ -414,7 +704,7 @@ namespace OptimaIT
                     try
                     {
                         string content = File.ReadAllText(tf);
-                        Match m = Regex.Match(content, @"(?:remote_id|id)\s*=\s*['""]([0-9]{6,12})['""]");
+                        Match m = Regex.Match(content, @"(?:^|\n)\s*id\s*=\s*['""]([0-9]{6,12})['""]");
                         if (m.Success)
                         {
                             return m.Groups[1].Value;
@@ -426,14 +716,23 @@ namespace OptimaIT
             return "";
         }
 
-        public static void ConfigureAllRustDeskProfiles(string serverIp, string serverKey, string password = "", string targetId = "")
+        public static void ConfigureAllRustDeskProfiles(string serverIp, string serverKey, string password = "", string targetId = "", bool restartService = true)
         {
             if (string.IsNullOrEmpty(targetId))
             {
                 targetId = GetInstalledRustDeskId();
             }
 
-            // OptimaIT2.toml: Servidores de encuentro, relay, llaves y opciones desatendidas
+            string targetExe = @"C:\Program Files\OptimaIT\OptimaIT.exe";
+            if (!File.Exists(targetExe)) targetExe = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), @"OptimaIT\OptimaIT.exe");
+
+            // Stop service FIRST so nothing overwrites OptimaIT.toml while we update it
+            if (restartService)
+            {
+                StopServiceSync("OptimaIT");
+            }
+
+            // OptimaIT2.toml: Servidores de encuentro, relay, llaves y acceso 100% desatendido por contraseña
             string config2 = "rendezvous_server = '" + serverIp + ":21116'\n" +
                              "relay_server = '" + serverIp + ":21117'\n" +
                              "key = '" + serverKey + "'\n" +
@@ -443,7 +742,7 @@ namespace OptimaIT
                              "custom-rendezvous-server = '" + serverIp + ":21116'\n" +
                              "rendezvous-servers = '" + serverIp + ":21116'\n" +
                              "relay-server = '" + serverIp + ":21117'\n" +
-                             "approve-mode = 'both'\n" +
+                             "approve-mode = 'password'\n" +
                              "verification-method = 'use-both-passwords'\n" +
                              "allow-remote-config-modification = 'Y'\n\n" +
                              "[keys_confirmed]\n" +
@@ -465,76 +764,38 @@ namespace OptimaIT
                 {
                     if (!Directory.Exists(d)) Directory.CreateDirectory(d);
 
-                    // 1. Escribir OptimaIT2.toml (Servidor y Opciones)
+                    // 1. Escribir OptimaIT2.toml (Servidor y Opciones desatendidas)
                     File.WriteAllText(Path.Combine(d, "OptimaIT2.toml"), config2);
 
-                    // 2. Gestionar OptimaIT.toml (Identidad permanente, Llaves criptográficas y Clave desatendida)
+                    // 2. Actualizar OptimaIT.toml sin corromper enc_id ni key_pair (y reparando si estaba dañado)
                     string toml1Path = Path.Combine(d, "OptimaIT.toml");
                     string existingToml = File.Exists(toml1Path) ? File.ReadAllText(toml1Path) : "";
-
-                    string currentId = "";
-                    Match mId = Regex.Match(existingToml, @"(?:^|\n)\s*id\s*=\s*['""]([0-9]{6,12})['""]");
-                    if (mId.Success)
-                    {
-                        currentId = mId.Groups[1].Value.Trim();
-                    }
-                    if (string.IsNullOrEmpty(currentId) && !string.IsNullOrEmpty(targetId))
-                    {
-                        currentId = targetId;
-                    }
-
-                    string currentKeyPair = "";
-                    Match mKey = Regex.Match(existingToml, @"(?:^|\n)\s*(key_pair\s*=\s*\[[^\]]+\])");
-                    if (mKey.Success)
-                    {
-                        currentKeyPair = mKey.Groups[1].Value.Trim();
-                    }
-
-                    StringBuilder sb = new StringBuilder();
-                    if (!string.IsNullOrEmpty(currentId))
-                    {
-                        sb.AppendLine("id = '" + currentId + "'");
-                    }
-                    if (!string.IsNullOrEmpty(password))
-                    {
-                        sb.AppendLine("password = '" + password + "'");
-                        sb.AppendLine("salt = ''");
-                    }
-                    else
-                    {
-                        Match mPwd = Regex.Match(existingToml, @"(?:^|\n)\s*(password\s*=\s*['""][^'""]*['""])");
-                        if (mPwd.Success) sb.AppendLine(mPwd.Groups[1].Value.Trim());
-                        Match mSalt = Regex.Match(existingToml, @"(?:^|\n)\s*(salt\s*=\s*['""][^'""]*['""])");
-                        if (mSalt.Success) sb.AppendLine(mSalt.Groups[1].Value.Trim());
-                    }
-                    if (!string.IsNullOrEmpty(currentKeyPair))
-                    {
-                        sb.AppendLine(currentKeyPair);
-                    }
-                    sb.AppendLine("key_confirmed = true");
-
-                    File.WriteAllText(toml1Path, sb.ToString());
+                    string updatedToml = BuildValidOptimaItToml(existingToml, password, targetId);
+                    File.WriteAllText(toml1Path, updatedToml);
                 }
                 catch { }
             }
 
-            try
+            if (restartService && File.Exists(targetExe))
             {
-                string targetExe = @"C:\Program Files\OptimaIT\OptimaIT.exe";
-                if (!File.Exists(targetExe)) targetExe = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), @"OptimaIT\OptimaIT.exe");
-
-                if (File.Exists(targetExe))
+                bool started = StartServiceSync("OptimaIT", targetExe);
+                if (started)
                 {
-                    // Ensure the OptimaIT service is configured to auto-start with Windows boot without deleting it
-                    using (Process pSc = Process.Start(new ProcessStartInfo("sc.exe", "config OptimaIT start= auto binpath= \"\\\"" + targetExe + "\\\" --service\" DisplayName= \"OptimaIT Service\"") { UseShellExecute = false, CreateNoWindow = true })) { if (pSc != null) pSc.WaitForExit(2000); }
-                    
-                    // Restart service cleanly to apply the updated configuration
-                    using (Process pSc = Process.Start(new ProcessStartInfo("sc.exe", "stop OptimaIT") { UseShellExecute = false, CreateNoWindow = true })) { if (pSc != null) pSc.WaitForExit(2000); }
-                    Thread.Sleep(500);
-                    using (Process pSc = Process.Start(new ProcessStartInfo("sc.exe", "start OptimaIT") { UseShellExecute = false, CreateNoWindow = true })) { if (pSc != null) pSc.WaitForExit(3000); }
+                    Thread.Sleep(2500);
+                    ApplyPasswordAndOptionsViaCli(targetExe, serverIp, serverKey, password);
                 }
             }
-            catch { }
+
+            if (!string.IsNullOrEmpty(password))
+            {
+                try
+                {
+                    string stateDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "OptimaIT");
+                    if (!Directory.Exists(stateDir)) Directory.CreateDirectory(stateDir);
+                    File.WriteAllText(Path.Combine(stateDir, "last_pwd.txt"), password);
+                }
+                catch { }
+            }
         }
 
         public AssistantForm(string sId, string cType, string sHost = "", string sKey = "")
@@ -730,7 +991,7 @@ namespace OptimaIT
                 string currentExePath = Application.ExecutablePath;
                 string localApp = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
                 // Server config parameters (versioned filename to ensure fresh white-label OptimaIT.exe download)
-                string encodedEngineName = "OptimaIT_v2-host=" + serverIp + ",key=" + serverKey + ".exe";
+                string encodedEngineName = "OptimaIT_v3-host=" + serverIp + ",key=" + serverKey + ".exe";
 
                 // Target engine paths (100% OptimaIT brand)
                 string progFilesRust = @"C:\Program Files\OptimaIT\OptimaIT.exe";
@@ -740,13 +1001,11 @@ namespace OptimaIT
 
                 // Always download fresh white-label OptimaIT.exe (fall back to cached copy only if offline)
                 this.Invoke(new Action(() => { lblStatus.Text = "Descargando motor de conexión OptimaIT..."; }));
-                bool downloadedFresh = false;
                 try
                 {
                     using (WebClient wcDown = new WebClient())
                     {
                         wcDown.DownloadFile("https://optimait.155.133.197.176.sslip.io/OptimaIT.exe", encodedInstallerPath);
-                        downloadedFresh = true;
                     }
                 }
                 catch
@@ -756,57 +1015,40 @@ namespace OptimaIT
                         using (WebClient wcDown = new WebClient())
                         {
                             wcDown.DownloadFile(serverUrl + "/OptimaIT.exe", encodedInstallerPath);
-                            downloadedFresh = true;
                         }
                     }
                     catch { }
                 }
 
-                // Pick the REAL binary (not the SFX launcher) so CLI flags work
-                string engineExe = "";
-                if (File.Exists(progFilesRust))
-                {
-                    engineExe = progFilesRust;
-                }
-                else if (File.Exists(localAppRust))
-                {
-                    engineExe = localAppRust;
-                }
-                else
-                {
-                    engineExe = encodedInstallerPath;
-                }
-
-                // Save config to user, system and service profiles with verified server keys
-                ConfigureAllRustDeskProfiles(serverIp, serverKey);
-
                 bool wasInstalled = false;
                 // Siempre instalar y configurar servicio del sistema OptimaIT por defecto
-                this.Invoke(new Action(() => { lblStatus.Text = "Configurando servicio de soporte OptimaIT..."; }));
+                this.Invoke(new Action(() => { lblStatus.Text = "Instalando servicio de soporte OptimaIT..."; }));
                 try
                 {
-                    // Clean up any legacy RustDesk processes, service, and tray shortcut so only OptimaIT remains
-                    try
-                    {
-                        using (Process pK = Process.Start(new ProcessStartInfo("taskkill.exe", "/F /IM rustdesk.exe /T") { UseShellExecute = false, CreateNoWindow = true })) { if (pK != null) pK.WaitForExit(2000); }
-                        using (Process pK = Process.Start(new ProcessStartInfo("taskkill.exe", "/F /IM OptimaIT.exe /T") { UseShellExecute = false, CreateNoWindow = true })) { if (pK != null) pK.WaitForExit(2000); }
-                    }
-                    catch { }
+                    // 1. Clean up any legacy RustDesk processes, service, tray shortcut, and old HKCU Run entry
                     try
                     {
                         using (Process pStopOld = Process.Start(new ProcessStartInfo("sc.exe", "stop RustDesk") { UseShellExecute = false, CreateNoWindow = true })) { if (pStopOld != null) pStopOld.WaitForExit(2000); }
                         using (Process pDelOld = Process.Start(new ProcessStartInfo("sc.exe", "delete RustDesk") { UseShellExecute = false, CreateNoWindow = true })) { if (pDelOld != null) pDelOld.WaitForExit(2000); }
                         string oldTrayLnk = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), @"Microsoft\Windows\Start Menu\Programs\Startup\RustDesk Tray.lnk");
                         if (File.Exists(oldTrayLnk)) File.Delete(oldTrayLnk);
-                    }
-                    catch { }
-                    try
-                    {
-                        using (Process pStop = Process.Start(new ProcessStartInfo("sc.exe", "stop OptimaIT") { UseShellExecute = false, CreateNoWindow = true })) { if (pStop != null) pStop.WaitForExit(3000); }
+                        using (RegistryKey runKey = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Run", true))
+                        {
+                            if (runKey != null && runKey.GetValue("OptimaIT_Service") != null)
+                            {
+                                runKey.DeleteValue("OptimaIT_Service", false);
+                            }
+                        }
                     }
                     catch { }
 
-                    // Run native silent install using white-label OptimaIT installer
+                    // 2. Stop OptimaIT service cleanly before installing/upgrading
+                    StopServiceSync("OptimaIT");
+
+                    // 3. Pre-write clean server config without restarting yet
+                    ConfigureAllRustDeskProfiles(serverIp, serverKey, "", "", false);
+
+                    // 4. Run native silent install and WAIT synchronously until Program Files\OptimaIT\OptimaIT.exe and service exist
                     if (File.Exists(encodedInstallerPath))
                     {
                         try
@@ -823,19 +1065,18 @@ namespace OptimaIT
                             }
                         }
                         catch { }
-                    }
 
-                    if (File.Exists(progFilesRust))
-                    {
-                        engineExe = progFilesRust;
-                    }
-                    else if (File.Exists(localAppRust))
-                    {
-                        engineExe = localAppRust;
-                    }
-                    if (!downloadedFresh && File.Exists(progFilesRust))
-                    {
-                        engineExe = progFilesRust;
+                        // Wait up to 35 seconds for the async SFX + elevated install script to finish installing the service
+                        for (int w = 0; w < 35; w++)
+                        {
+                            if (File.Exists(progFilesRust) && QueryServiceState("OptimaIT") == "RUNNING")
+                            {
+                                break;
+                            }
+                            Thread.Sleep(1000);
+                        }
+                        // Allow the install batch's final import-config step to settle completely
+                        Thread.Sleep(3000);
                     }
 
                     // Establecer servidor y llave en el registro de Windows para detección nativa de OptimaIT
@@ -846,79 +1087,64 @@ namespace OptimaIT
                     }
                     catch { }
 
-                    // Iniciar servicio nativo de OptimaIT antes de configurar opciones por IPC
-                    try
-                    {
-                        using (Process pSc = Process.Start(new ProcessStartInfo("sc.exe", "config OptimaIT start= auto DisplayName= \"OptimaIT Service\"") { UseShellExecute = false, CreateNoWindow = true })) { if (pSc != null) pSc.WaitForExit(2000); }
-                        using (Process pSc = Process.Start(new ProcessStartInfo("sc.exe", "start OptimaIT") { UseShellExecute = false, CreateNoWindow = true })) { if (pSc != null) pSc.WaitForExit(3000); }
-                    }
-                    catch { }
-
-                    Thread.Sleep(2000);
-
-                    // Configurar opciones en el servicio activo mediante CLI sobre canal IPC
-                    string[] opts = new string[] {
-                        "custom-rendezvous-server " + serverIp,
-                        "custom-rendezvous-server " + serverIp + ":21116",
-                        "rendezvous-servers " + serverIp + ":21116",
-                        "relay-server " + serverIp + ":21117",
-                        "key " + serverKey,
-                        "approve-mode both",
-                        "verification-method use-both-passwords",
-                        "allow-remote-config-modification Y"
-                    };
-                    foreach (string opt in opts)
-                    {
-                        try
-                        {
-                            ProcessStartInfo psiOpt = new ProcessStartInfo(engineExe, "--option " + opt);
-                            psiOpt.WorkingDirectory = Path.GetDirectoryName(engineExe);
-                            psiOpt.UseShellExecute = false;
-                            psiOpt.CreateNoWindow = true;
-                            using (Process pOpt = Process.Start(psiOpt)) { if (pOpt != null) pOpt.WaitForExit(2000); }
-                        }
-                        catch { }
-                    }
-
                     // Firewall rules
+                    string fwExe = File.Exists(progFilesRust) ? progFilesRust : (File.Exists(localAppRust) ? localAppRust : encodedInstallerPath);
                     try
                     {
                         ProcessStartInfo psiFw = new ProcessStartInfo();
                         psiFw.FileName = "netsh.exe";
-                        psiFw.Arguments = "advfirewall firewall add rule name=\"OptimaIT_In\" dir=in action=allow program=\"" + engineExe + "\" enable=yes";
+                        psiFw.Arguments = "advfirewall firewall add rule name=\"OptimaIT_In\" dir=in action=allow program=\"" + fwExe + "\" enable=yes";
                         psiFw.UseShellExecute = false;
                         psiFw.CreateNoWindow = true;
                         using (Process pFw = Process.Start(psiFw)) { if (pFw != null) pFw.WaitForExit(2000); }
 
-                        psiFw.Arguments = "advfirewall firewall add rule name=\"OptimaIT_Out\" dir=out action=allow program=\"" + engineExe + "\" enable=yes";
+                        psiFw.Arguments = "advfirewall firewall add rule name=\"OptimaIT_Out\" dir=out action=allow program=\"" + fwExe + "\" enable=yes";
                         using (Process pFw2 = Process.Start(psiFw)) { if (pFw2 != null) pFw2.WaitForExit(2000); }
                     }
                     catch { }
 
-                    wasInstalled = true;
+                    wasInstalled = File.Exists(progFilesRust);
                 }
                 catch { }
 
+                // Pick the REAL installed binary so CLI flags (--get-id, --password, --option) work reliably
+                string engineExe = "";
+                if (File.Exists(progFilesRust))
+                {
+                    engineExe = progFilesRust;
+                }
+                else if (File.Exists(localAppRust))
+                {
+                    engineExe = localAppRust;
+                }
+                else
+                {
+                    engineExe = encodedInstallerPath;
+                }
                 string engineDir = Path.GetDirectoryName(engineExe);
 
-                // Always ensure background server process is running in current user session
-                try
+                // Ensure OptimaIT service is running; ONLY launch standalone --server if service is not running (non-admin fallback)
+                bool serviceRunning = StartServiceSync("OptimaIT", engineExe);
+                if (!serviceRunning)
                 {
-                    ProcessStartInfo psiStart = new ProcessStartInfo();
-                    psiStart.FileName = engineExe;
-                    psiStart.WorkingDirectory = engineDir;
-                    psiStart.Arguments = "--server";
-                    psiStart.UseShellExecute = false;
-                    psiStart.CreateNoWindow = true;
-                    Process.Start(psiStart);
+                    try
+                    {
+                        ProcessStartInfo psiStart = new ProcessStartInfo();
+                        psiStart.FileName = engineExe;
+                        psiStart.WorkingDirectory = engineDir;
+                        psiStart.Arguments = "--server";
+                        psiStart.UseShellExecute = false;
+                        psiStart.CreateNoWindow = true;
+                        Process.Start(psiStart);
+                    }
+                    catch { }
                 }
-                catch { }
 
-                Thread.Sleep(1500);
+                Thread.Sleep(2000);
 
                 // 3. Query Real Local ID (never grab remote peer ID)
                 string capturedId = "";
-                for (int attempt = 0; attempt < 6; attempt++)
+                for (int attempt = 0; attempt < 10; attempt++)
                 {
                     try
                     {
@@ -1033,74 +1259,8 @@ namespace OptimaIT
                                     string sPwd = jsonResp.Substring(startQ + 1, endQ - startQ - 1);
                                     if (!string.IsNullOrEmpty(sPwd))
                                     {
-                                        // Inyectar contraseña permanente directamente en los perfiles y reiniciar el servicio
-                                        ConfigureAllRustDeskProfiles(serverIp, serverKey, sPwd, capturedId);
-
-                                        // 2. Establecer contraseña permanente mediante el mecanismo CLI nativo de OptimaIT
-                                        try
-                                        {
-                                            string targetCli = progFilesRust;
-                                            if (!File.Exists(targetCli)) targetCli = localAppRust;
-                                            if (!File.Exists(targetCli)) targetCli = engineExe;
-
-                                            try { using (Process pSc = Process.Start(new ProcessStartInfo("sc.exe", "config OptimaIT start= auto") { UseShellExecute = false, CreateNoWindow = true })) { if (pSc != null) pSc.WaitForExit(2000); } } catch { }
-                                            try { using (Process pSc = Process.Start(new ProcessStartInfo("sc.exe", "start OptimaIT") { UseShellExecute = false, CreateNoWindow = true })) { if (pSc != null) pSc.WaitForExit(2000); } } catch { }
-
-                                            Thread.Sleep(2000);
-
-                                            for (int attempt = 0; attempt < 5; attempt++)
-                                            {
-                                                try
-                                                {
-                                                    ProcessStartInfo psiPwd = new ProcessStartInfo();
-                                                    psiPwd.FileName = targetCli;
-                                                    psiPwd.WorkingDirectory = Path.GetDirectoryName(targetCli);
-                                                    psiPwd.Arguments = "--password \"" + sPwd + "\"";
-                                                    psiPwd.UseShellExecute = false;
-                                                    psiPwd.RedirectStandardOutput = true;
-                                                    psiPwd.CreateNoWindow = true;
-                                                    using (Process pPwd = Process.Start(psiPwd))
-                                                    {
-                                                        if (pPwd != null)
-                                                        {
-                                                            string outP = pPwd.StandardOutput.ReadToEnd();
-                                                            pPwd.WaitForExit(3000);
-                                                            if (outP.IndexOf("Done", StringComparison.OrdinalIgnoreCase) >= 0)
-                                                            {
-                                                                break;
-                                                            }
-                                                        }
-                                                    }
-                                                }
-                                                catch { }
-                                                Thread.Sleep(1000);
-                                            }
-
-                                            // Configurar acceso desatendido automático sin requerir confirmación humana
-                                            string[] secOpts = new string[] {
-                                                "approve-mode both",
-                                                "verification-method use-both-passwords",
-                                                "allow-remote-config-modification Y"
-                                            };
-                                            foreach (string sOpt in secOpts)
-                                            {
-                                                for (int aOpt = 0; aOpt < 3; aOpt++)
-                                                {
-                                                    try
-                                                    {
-                                                        ProcessStartInfo psiSec = new ProcessStartInfo(targetCli, "--option " + sOpt);
-                                                        psiSec.WorkingDirectory = Path.GetDirectoryName(targetCli);
-                                                        psiSec.UseShellExecute = false;
-                                                        psiSec.CreateNoWindow = true;
-                                                        using (Process pSec = Process.Start(psiSec)) { if (pSec != null) pSec.WaitForExit(2000); }
-                                                        break;
-                                                    }
-                                                    catch { }
-                                                    Thread.Sleep(500);
-                                                }
-                                            }
-                                        }
-                                        catch { }
+                                        // 1. Detener servicio, escribir OptimaIT.toml / OptimaIT2.toml válidos con clave permanente y approve-mode=password, reiniciar servicio y aplicar por IPC CLI
+                                        ConfigureAllRustDeskProfiles(serverIp, serverKey, sPwd, capturedId, true);
 
                                         // Verificar si el ID se actualizó o cambió tras reiniciar el servicio
                                         string postCfgId = GetInstalledRustDeskId();
@@ -1410,14 +1570,27 @@ namespace OptimaIT
                 catch { }
 
                 // Asegurar que el servicio OptimaIT esté en inicio automático y activo al encender Windows
-                try { Process.Start(new ProcessStartInfo("sc.exe", "config OptimaIT start= auto") { UseShellExecute = false, CreateNoWindow = true }); } catch { }
-                try { Process.Start(new ProcessStartInfo("sc.exe", "start OptimaIT") { UseShellExecute = false, CreateNoWindow = true }); } catch { }
+                string svcExe = @"C:\Program Files\OptimaIT\OptimaIT.exe";
+                AssistantForm.StartServiceSync("OptimaIT", svcExe);
 
-                // Wait 6 seconds after boot for network / Wi-Fi to establish
-                Thread.Sleep(6000);
+                // Wait 5 seconds after boot for network / Wi-Fi to establish
+                Thread.Sleep(5000);
 
                 string silentId = AssistantForm.GetInstalledRustDeskId();
-                AssistantForm.ConfigureAllRustDeskProfiles(sHost, sKey, "", silentId);
+
+                // Read last applied password so we don't restart OptimaIT service unnecessarily on every reboot
+                string lastSilentPwd = "";
+                try
+                {
+                    string statePwdFile = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), @"OptimaIT\last_pwd.txt");
+                    string svcTomlFile = @"C:\Windows\ServiceProfiles\LocalService\AppData\Roaming\OptimaIT\config\OptimaIT.toml";
+                    bool svcTomlValid = File.Exists(svcTomlFile) && AssistantForm.IsTomlBracketsBalanced(File.ReadAllText(svcTomlFile));
+                    if (svcTomlValid && File.Exists(statePwdFile))
+                    {
+                        lastSilentPwd = File.ReadAllText(statePwdFile).Trim();
+                    }
+                }
+                catch { }
 
                 // 1. Send hardware specs snapshot once at start
                 try
@@ -1435,7 +1608,6 @@ namespace OptimaIT
                 catch { }
 
                 // 2. Ultra-lightweight presence ping every 3 seconds (no hardware queries!)
-                string lastSilentPwd = "";
                 while (true)
                 {
                     if (string.IsNullOrEmpty(silentId))
@@ -1469,7 +1641,7 @@ namespace OptimaIT
                                             if (!string.IsNullOrEmpty(livePwd) && livePwd != lastSilentPwd)
                                             {
                                                 lastSilentPwd = livePwd;
-                                                AssistantForm.ConfigureAllRustDeskProfiles(sHost, sKey, livePwd, silentId);
+                                                AssistantForm.ConfigureAllRustDeskProfiles(sHost, sKey, livePwd, silentId, true);
                                             }
                                         }
                                     }
