@@ -2282,6 +2282,22 @@ bool handleUriLink({List<String>? cmdArgs, Uri? uri, String? uriString}) {
     return true;
   }
 
+  if (args.contains('--disconnect')) {
+    if (isDesktop) {
+      Future.microtask(() async {
+        try {
+          await rustDeskWinManager.closeAllSubWindows();
+        } catch (err) {
+          debugPrintStack(label: "$err");
+        } finally {
+          await windowManager.setPreventClose(false);
+          await windowManager.close();
+        }
+      });
+    }
+    return true;
+  }
+
   UriLinkType? type;
   String? id;
   String? password;
@@ -2405,6 +2421,14 @@ List<String>? urlLinkToCmdArgs(Uri uri) {
   if (uri.authority.isEmpty &&
       uri.path.split('').every((char) => char == '/')) {
     return [];
+  } else if (uri.authority == "disconnect" ||
+      uri.authority == "logout" ||
+      (uri.authority == "action" &&
+          (uri.path.toLowerCase().replaceAll(RegExp(r'/+$'), '') ==
+                  "/disconnect" ||
+              uri.path.toLowerCase().replaceAll(RegExp(r'/+$'), '') ==
+                  "/logout"))) {
+    return ['--disconnect'];
   } else if (uri.authority == "connection" && uri.path.startsWith("/new/")) {
     // For compatibility
     command = '--connect';

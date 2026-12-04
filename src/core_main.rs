@@ -187,6 +187,19 @@ pub fn core_main() -> Option<CoreMainAction> {
         return try_send_by_dbus(args[0].clone()).map(CoreMainAction::StartUi);
     }
 
+    #[cfg(all(windows, feature = "flutter"))]
+    if args.len() > 0 && is_disconnect_uni_link(&args[0]) {
+        use winapi::um::winuser::WM_USER;
+        crate::platform::send_message_to_hnwd(
+            &crate::platform::FLUTTER_RUNNER_WIN32_WINDOW_CLASS,
+            &crate::get_app_name(),
+            (WM_USER + 2) as _,
+            args[0].as_str(),
+            false,
+        );
+        return None;
+    }
+
     #[cfg(windows)]
     if !crate::platform::is_installed()
         && args.is_empty()
@@ -907,4 +920,35 @@ fn parse_silent_install_args(args: &[String]) -> (Option<bool>, bool) {
 fn is_quick_support_exe(exe: &str) -> bool {
     let exe = exe.to_lowercase();
     exe.contains("-qs-") || exe.contains("-qs.exe") || exe.contains("_qs.exe")
+}
+
+#[cfg(any(all(windows, feature = "flutter"), test))]
+fn is_disconnect_uni_link(arg: &str) -> bool {
+    let prefix = crate::get_uri_prefix().to_lowercase();
+    let lower = arg.trim().to_lowercase();
+    if !lower.starts_with(&prefix) {
+        return false;
+    }
+    let rest = lower[prefix.len()..].trim_end_matches('/');
+    matches!(
+        rest,
+        "disconnect" | "logout" | "action/disconnect" | "action/logout"
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::is_disconnect_uni_link;
+
+    #[test]
+    fn disconnect_uni_link_matches_only_disconnect_actions() {
+        let prefix = crate::get_uri_prefix();
+        assert!(is_disconnect_uni_link(&format!("{prefix}action/disconnect")));
+        assert!(is_disconnect_uni_link(&format!("{prefix}action/disconnect/")));
+        assert!(is_disconnect_uni_link(&format!("{prefix}disconnect")));
+        assert!(is_disconnect_uni_link(&format!("{prefix}logout")));
+        assert!(!is_disconnect_uni_link(&format!("{prefix}206581221")));
+        assert!(!is_disconnect_uni_link(&format!("{prefix}206581221?password=abc")));
+        assert!(!is_disconnect_uni_link("https://example.com/action/disconnect"));
+    }
 }

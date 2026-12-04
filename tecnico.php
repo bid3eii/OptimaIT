@@ -2711,16 +2711,44 @@ $relayHost = !empty($_SERVER['HTTP_HOST']) ? explode(':', $_SERVER['HTTP_HOST'])
       renderSessions();
     }
 
+    let isLoggingOut = false;
+
+    function triggerLocalRemoteDisconnect() {
+      let hadRemote = false;
+      try {
+        hadRemote = localStorage.getItem('optima_remote_session_active') === '1';
+        localStorage.removeItem('optima_remote_session_active');
+      } catch (e) {}
+      if (hadRemote) {
+        window.location.href = 'optimait://action/disconnect';
+      }
+      return hadRemote;
+    }
+
+    function disconnectLocalRemoteSessions(redirectUrl) {
+      if (isLoggingOut) return;
+      isLoggingOut = true;
+      const hadRemote = triggerLocalRemoteDisconnect();
+      if (hadRemote) {
+        setTimeout(() => {
+          window.location.href = redirectUrl;
+        }, 400);
+      } else {
+        window.location.href = redirectUrl;
+      }
+    }
+
     async function loadSessions() {
+      if (isLoggingOut) return;
       try {
         const res = await fetch('api.php?action=list_sessions');
         if (res.status === 401) {
-          window.location.href = 'login.php?msg=session_expired';
+          disconnectLocalRemoteSessions('login.php?msg=session_expired');
           return;
         }
         const data = await res.json();
         if (data.auth_error) {
-          window.location.href = 'login.php?msg=session_expired';
+          disconnectLocalRemoteSessions('login.php?msg=session_expired');
           return;
         }
         if (data.success) {
@@ -3225,6 +3253,9 @@ $relayHost = !empty($_SERVER['HTTP_HOST']) ? explode(':', $_SERVER['HTTP_HOST'])
       if (pwd && !forceInteractive) {
         launchUrl += `?password=${encodeURIComponent(pwd)}`;
       }
+      try {
+        localStorage.setItem('optima_remote_session_active', '1');
+      } catch (e) {}
       window.location.href = launchUrl;
     }
 
@@ -3501,14 +3532,20 @@ $relayHost = !empty($_SERVER['HTTP_HOST']) ? explode(':', $_SERVER['HTTP_HOST'])
     function logoutUser() {
       showConfirmDialog({
         title: 'Cerrar Sesión',
-        message: '¿Estás seguro de que deseas salir del panel de control de Optima IT?',
+        message: '¿Estás seguro de que deseas salir del panel de control de Optima IT?<br><span style="font-size:12px; color:#94A3B8;">Cualquier sesión remota abierta se desconectará automáticamente.</span>',
         iconHtml: '🚪',
         confirmText: 'Cerrar Sesión',
         isDanger: false,
         onConfirm: async () => {
+          if (isLoggingOut) return;
+          isLoggingOut = true;
+          const hadRemote = triggerLocalRemoteDisconnect();
+          const minWait = hadRemote ? new Promise(r => setTimeout(r, 350)) : Promise.resolve();
           try {
-            await fetch('api.php?action=logout');
-          } catch (e) {}
+            await Promise.all([fetch('api.php?action=logout'), minWait]);
+          } catch (e) {
+            await minWait;
+          }
           window.location.href = 'login.php';
         }
       });
